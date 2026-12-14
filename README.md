@@ -25,4 +25,4 @@
 3. 発行URLをiPhoneのSafariで開き「ホーム画面に追加」、PCはブラウザで開く
 
 ## 更新時の注意
-`index.html` を更新したら `sw.js` の `CACHE` の版（v6→v7…）も上げる。
+`index.html` を更新したら `sw.js` の `CACHE` の版（v7→v8…）も上げる。

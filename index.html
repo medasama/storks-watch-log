@@ -328,19 +328,27 @@ function seatNumbers(n,label){const s=SEC[n],b=BAND_OF[n];if(!s||!b||START[n]==n
     rows.flatMap(seatList).forEach(p=>out.add(START[n]+Math.round(b.dir*(p.x-ext)/PITCH)))}
   return [...out].sort((a,b)=>a-b)}
 
+/* ---------- 試合・記録の状態（色分け） ---------- */
+/* 座席マップの席種の色（緑・青）と重ならない色にする */
+const ST={done:{l:'観戦した',c:'#d1203a'},miss:{l:'観戦していない',c:'#8f948f'},got:{l:'チケット取得済み',c:'#7b2cbf'},plan:{l:'観戦予定（発売前）',c:'#f08c00'},none:{l:'未定',c:'#c9ccc7'}};
+function gameStatus(d){const has=recs.some(r=>r.game===d);if(d<today)return has?'done':'miss';if(has)return 'got';return meta[d]&&meta[d].plan?'plan':'none'}
+const recStatus=r=>r.game<today?'done':'got';
+const stTag=k=>`<span class="tag" style="background:${ST[k].c};color:#fff">${ST[k].l}</span>`;
+
 /* ---------- 印 ---------- */
 function renderMarks(){
   gMark.innerHTML='';
   const bySec={};recs.forEach(r=>{(bySec[r.sec]=bySec[r.sec]||[]).push(r)});
   for(const n in bySec){const s=SEC[n];if(!s)continue;
-    el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#b3202a','stroke-width':1.6,'pointer-events':'none'},gMark);
-    const c=el('circle',{class:'badge',cx:s.cx,cy:s.cy-9,r:4.2,fill:'#b3202a',stroke:'#fff','stroke-width':.8,'data-sec':n},gMark);
+    const col=ST[bySec[n].some(r=>recStatus(r)==='got')?'got':'done'].c;
+    el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':2,'pointer-events':'none'},gMark);
+    const c=el('circle',{class:'badge',cx:s.cx,cy:s.cy-9,r:4.2,fill:col,stroke:'#fff','stroke-width':.8,'data-sec':n},gMark);
     const t=el('text',{class:'badge',x:s.cx,y:s.cy-9,'text-anchor':'middle','dominant-baseline':'central','font-size':5,fill:'#fff','font-weight':700,'pointer-events':'none'},gMark);t.textContent=bySec[n].length;
   }
-  recs.forEach(r=>{for(const p of recPositions(r)){
-    if(p.lv==='approx')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:1.6,fill:'rgba(255,212,0,.6)',stroke:'#b3202a','stroke-width':.6,'stroke-dasharray':'1 .7','data-rec':r.id},gMark);
-    else if(p.lv==='seat'||p.lv==='pin')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:1.6,fill:'#ffd400',stroke:'#b3202a','stroke-width':.7,'data-rec':r.id},gMark);
-    else if(p.lv==='row')el('ellipse',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),rx:7,ry:2.4,fill:'rgba(255,212,0,.55)',stroke:'#b3202a','stroke-width':.6,'data-rec':r.id},gMark);
+  recs.forEach(r=>{const col=ST[recStatus(r)].c;for(const p of recPositions(r)){
+    if(p.lv==='approx')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:1.7,fill:col,'fill-opacity':.75,stroke:'#fff','stroke-width':.6,'stroke-dasharray':'1 .7','data-rec':r.id},gMark);
+    else if(p.lv==='seat'||p.lv==='pin')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:1.7,fill:col,stroke:'#fff','stroke-width':.7,'data-rec':r.id},gMark);
+    else if(p.lv==='row')el('ellipse',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),rx:7,ry:2.4,fill:col,'fill-opacity':.6,stroke:'#fff','stroke-width':.6,'data-rec':r.id},gMark);
   }});
 }
 /* ---------- シート ---------- */
@@ -447,12 +455,13 @@ let gFilter='all';
 function renderGames(){const v=document.getElementById('v-games');
   const list=GAMES.filter(g=>gFilter==='all'||(gFilter==='next'?g.d>=today:g.d<today));
   v.innerHTML=`<div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
-  list.map(g=>{const rs=recs.filter(r=>r.game===g.d);const gt=gameType(g.d);const past=g.d<today;
-   return `<div class="card"><div class="row"><div><div class="big">${fmtD(g.d)} <span style="font-size:14px;font-weight:400">${g.t}</span></div><div>vs ${esc(g.o)}</div></div>
-   <div style="text-align:right">${rs.length?'<span class="tag w">観戦</span>':''}${past?'<span class="tag">終了</span>':'<span class="tag p">これから</span>'}</div></div>
+  `<div class="sub" style="margin:-2px 0 10px;display:flex;flex-wrap:wrap;gap:4px">${['done','miss','got','plan','none'].map(stTag).join('')}</div>`+
+  list.map(g=>{const rs=recs.filter(r=>r.game===g.d);const gt=gameType(g.d);const st=gameStatus(g.d);
+   return `<div class="card" style="border-left:6px solid ${ST[st].c}"><div class="row"><div><div class="big">${fmtD(g.d)} <span style="font-size:14px;font-weight:400">${g.t}</span></div><div>vs ${esc(g.o)}</div></div>
+   <div style="text-align:right">${stTag(st)}</div></div>
    <div class="row" style="margin-top:6px;justify-content:flex-start;gap:6px"><span class="tag ${gt.conf?'w':''}">${gt.conf?'確定':'推定'}：${shortT(gt.t)}</span>
    <select style="width:auto;font-size:13px;padding:4px 6px" onchange="setGameType('${g.d}',this.value)"><option value="">区分を確定…</option>${PRICE_TYPES.filter(p=>p!=='不明').map(p=>`<option ${gt.conf&&gt.t===p?'selected':''}>${p}</option>`).join('')}${gt.conf?'<option value="">（推定に戻す）</option>':''}</select></div>
-   <div class="sub" style="margin-top:6px">LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜 ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
+   <div class="sub" style="margin-top:6px">${g.fc&&g.fc>=today?`<b style="color:var(--tx);font-size:14px">LIGHT先行 ${fmtD(g.fc)} 12:00〜</b>`:`LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜`} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
    ${rs.map(r=>`<div class="sub">🎫 ${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番 ・ ${r.people}人 ・ ${hasPrice(r)?yen(total(r)):'—'}${r.est?'（仮）':''}</div>`).join('')}
    <button class="btn sm sec" style="margin-top:8px" onclick="openForm(null,{game:'${g.d}'})">この試合の記録を追加</button></div>`}).join('')}
 
@@ -461,7 +470,7 @@ function renderRecs(){const v=document.getElementById('v-recs');const rs=recs.sl
   v.innerHTML=rs.length?rs.map(r=>{const g=gameBy(r.game)||{};const s=SEC[r.sec];
    return `<div class="card"><div class="row"><div><b>${fmtD(r.game)} vs ${esc(g.o||'')}</b><div class="sub">${s?esc(mainCat(s)):''}</div></div><div class="big" style="font-size:16px">${hasPrice(r)?yen(total(r)):'—'}${r.est?'<div class="sub" style="font-weight:400;text-align:right">仮</div>':''}</div></div>
    <div style="margin-top:6px;font-size:14px">${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番</div>
-   <div style="margin-top:4px"><span class="tag">${r.people}人</span><span class="tag">${esc(r.ttype)}</span><span class="tag">${esc(r.ptype)}</span>${r.result?`<span class="tag ${r.result==='W'?'w':'p'}">${r.result==='W'?'勝ち':'負け'}</span>`:''}<span class="tag">📍${(LV[(recPositions(r)[0]||{}).lv]||'').replace(/（.*）/,'')}</span></div>
+   <div style="margin-top:4px">${stTag(recStatus(r))}<span class="tag">${r.people}人</span><span class="tag">${esc(r.ttype)}</span><span class="tag">${esc(r.ptype)}</span>${r.result?`<span class="tag ${r.result==='W'?'w':'p'}">${r.result==='W'?'勝ち':'負け'}</span>`:''}<span class="tag">📍${(LV[(recPositions(r)[0]||{}).lv]||'').replace(/（.*）/,'')}</span></div>
    ${+r.coupon?`<div class="sub" style="margin-top:4px">🎟 クーポン −${yen(r.coupon)}${r.cnote?'（'+esc(r.cnote)+'）':''}</div>`:''}
    ${r.memo?`<div class="sub" style="margin-top:4px">${esc(r.memo)}</div>`:''}
    <div class="row" style="margin-top:8px;justify-content:flex-start;gap:6px"><button class="btn sm sec" onclick="openForm('${r.id}')">編集</button><button class="btn sm sec" onclick="locate('${r.sec}')">地図で見る</button></div></div>`}).join('')
@@ -547,7 +556,7 @@ document.getElementById('syncTop').onclick=()=>Sync.openSettings();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.run()});
 
 /* ---------- 共通 ---------- */
-function legend(){document.getElementById('legend').innerHTML=CATS.filter(c=>!/VIP/.test(c[0])).map(c=>`<div><i style="background:${c[2]}"></i>${c[0]}</div>`).join('')+'<div><i style="background:#b3202a"></i>観戦したセクション</div>'}
+function legend(){document.getElementById('legend').innerHTML=CATS.filter(c=>!/VIP/.test(c[0])).map(c=>`<div><i style="background:${c[2]}"></i>${c[0]}</div>`).join('')+`<div style="margin-top:4px"><i style="background:${ST.done.c};border-radius:50%"></i>観戦した席</div><div><i style="background:${ST.got.c};border-radius:50%"></i>チケット取得済みの席</div>`}
 function go(v){if(v==='map'&&matchMedia('(min-width:900px)').matches&&!picking){v=lastSide||'recs'}if(v!=='map')lastSide=v;document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='map')fit();refresh()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 let lastSide='games';
