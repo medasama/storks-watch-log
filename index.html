@@ -86,6 +86,8 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;display:blo
 .prefrow{display:flex;gap:6px;align-items:center}.prefrow span{font-weight:700;font-size:16px;min-width:1.2em}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;max-height:168px;overflow:auto;padding:2px}
 .chips button{min-width:44px;padding:8px 6px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:15px}
+.chips button.end{background:#fff8d6;border-color:#e0b400}
+.chips button.end::before{content:'★';color:#d9a400;font-size:11px;margin-right:1px}
 .chips button.on{background:var(--g2);color:#fff;border-color:var(--g2);font-weight:700}
 </style>
 </head>
@@ -195,10 +197,12 @@ for(const s of ARENA.s){
   t.textContent=s.n.replace('SUITE BOX ','SB');
   for(const [rx,ry,a,n] of s.r){
     const L=(n-1)*PITCH, ca=Math.cos(a), sa=Math.sin(a);
-    for(let i=0;i<n;i++){const t2=-L/2+i*PITCH;
-      el('circle',{cx:(rx+t2*ca).toFixed(1),cy:(ry+t2*sa).toFixed(1),r:1.05,fill:'rgba(255,255,255,.55)','data-sec':s.n},gSeat)}
+    for(let i=0;i<n;i++){const t2=-L/2+i*PITCH;const X=rx+t2*ca,Y=ry+t2*sa;
+      if(n>1&&(i===0||i===n-1))el('polygon',{points:starPts(X,Y,1.55),fill:'rgba(255,233,140,.95)','data-sec':s.n},gSeat);
+      else el('circle',{cx:X.toFixed(1),cy:Y.toFixed(1),r:1.05,fill:'rgba(255,255,255,.55)','data-sec':s.n},gSeat)}
   }
 }
+function starPts(x,y,R){const p=[];for(let i=0;i<10;i++){const r=i%2?R*.45:R,a=-Math.PI/2+i*Math.PI/5;p.push((x+r*Math.cos(a)).toFixed(2)+','+(y+r*Math.sin(a)).toFixed(2))}return p.join(' ')}
 let vb={x:0,y:0,w:ARENA.w}; let aspect=1;
 function fit(){const r=svg.getBoundingClientRect();aspect=r.height/r.width||1.5;
   const wFit=Math.max(ARENA.w,ARENA.h/aspect);vb={w:wFit,x:(ARENA.w-wFit)/2,y:(ARENA.h-wFit*aspect)/2};draw()}
@@ -454,11 +458,11 @@ function openForm(id,pre={},isDraft=false){
     if(!unitTouched&&g){$('f-unit').value=g;$('f-est').checked=true;syncTotal()}};
   /* 列と番号 */
   const curPref=()=>{const s=SEC[$('f-sec').value];return s?prefixOf(s):''};
-  const rowVal=()=>{const o=$('f-rowsel');return o.style.display!=='none'&&o.value?curPref()+o.value:$('f-row').value.trim()};
+  const rowVal=()=>{const o=$('f-rowsel');return o.style.display!=='none'&&o.value&&o.value!=='__m'?curPref()+o.value:$('f-row').value.trim()};
   let picked=new Set(String(r.seats||'').split(/[,、，.．・\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x)));
   const renderSeats=()=>{const n=$('f-sec').value;const lab=rowVal();const list=n&&lab?seatNumbers(n,lab):[];const box=$('f-chips');
     if(list.length){box.style.display='';$('f-seats').style.display='none';
-      box.innerHTML=list.map(k=>`<button type="button" class="${picked.has(k)?'on':''}" data-k="${k}">${k}</button>`).join('');
+      const ls=new Set(list);box.innerHTML=list.map(k=>`<button type="button" class="${picked.has(k)?'on':''} ${!ls.has(k-1)||!ls.has(k+1)?'end':''}" data-k="${k}">${k}</button>`).join('')+'<div class="sub" style="width:100%;margin-top:4px">★ 列の端の席（通路側）</div>';
       $('f-seatnote').textContent='（タップで選択・複数可）';
       box.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;picked.has(k)?picked.delete(k):picked.add(k);b.classList.toggle('on');
         $('f-seats').value=[...picked].sort((a,b)=>a-b).join(',');if(picked.size){$('f-people').value=Math.min(10,picked.size)}recalc()})}
@@ -466,12 +470,13 @@ function openForm(id,pre={},isDraft=false){
   const renderRows=()=>{const n=$('f-sec').value;const p=curPref();$('f-pref').textContent=p;const opts=n?rowOptions(n):[];const sel=$('f-rowsel');
     const curLab=String(r.row||'').replace(/^[北南東西]/,'');
     if(opts.length){sel.style.display='';$('f-row').style.display='none';
-      sel.innerHTML='<option value="">選択</option>'+opts.map(l=>`<option value="${l}" ${l===curLab&&n===r.sec?'selected':''}>${l}列</option>`).join('')}
+      sel.innerHTML='<option value="">選択</option>'+opts.map(l=>`<option value="${l}" ${l===curLab&&n===r.sec?'selected':''}>${l}列</option>`).join('')+'<option value="__m">その他（手入力）</option>';
+      if(curLab&&n===r.sec&&!opts.includes(curLab)){sel.value='__m';$('f-row').style.display='';$('f-row').value=r.row}}
     else{sel.style.display='none';$('f-row').style.display=''}
     renderSeats()};
   const upd=()=>{const s=SEC[$('f-sec').value];$('f-cat').textContent=s?mainCat(s):'—';picked=new Set();$('f-seats').value='';renderRows();applyGuess();recalc()};
   $('f-cat').textContent=SEC[r.sec]?mainCat(SEC[r.sec]):'—';renderRows();applyGuess();
-  $('f-rowsel').onchange=()=>{picked=new Set();$('f-seats').value='';renderSeats()};
+  $('f-rowsel').onchange=()=>{const m=$('f-rowsel').value==='__m';$('f-row').style.display=m?'':'none';if(m){$('f-row').value=curPref();$('f-row').focus()}picked=new Set();$('f-seats').value='';renderSeats()};
   $('f-sec').onchange=upd;$('f-ttype').onchange=()=>{applyGuess();recalc()};
   $('f-unit').oninput=()=>{unitTouched=true;$('f-est').checked=false;syncTotal()};
   $('f-people').onchange=()=>recalc();syncFee();
@@ -658,7 +663,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='1枚ずつ金額・券種を変えて入力できるようにしました。座席マップの印のチケット代を押すと内訳が出ます';
+const APP_NOTE='列の端の席（通路側）を★で表示。列の選択に「その他（手入力）」を追加しました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
