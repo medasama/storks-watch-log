@@ -180,6 +180,7 @@ function mainCat(s){const c=(s.c||[]).filter(x=>!/車いす/.test(x));return c.j
 const NS='http://www.w3.org/2000/svg';
 const svg=document.getElementById('map');
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const gBand=el('g',{'pointer-events':'none'},svg);
 const gSec=el('g',{},svg), gSeat=el('g',{},svg), gMark=el('g',{},svg), gLab=el('g',{},svg);
 const court={x:0,y:0,w:0,h:0};
 (function(){const xs=[],ys=[];['1','2','3','5','6','7'].forEach(n=>SEC[n]&&SEC[n].p.forEach(([x,y])=>{xs.push(x);ys.push(y)}));
@@ -187,9 +188,19 @@ const court={x:0,y:0,w:0,h:0};
 el('rect',{x:court.x,y:court.y,width:court.w,height:court.h,rx:2,fill:'#1d5c3a'},gSec);
 el('rect',{x:court.x+5,y:court.y+5,width:court.w-10,height:court.h-10,fill:'#e8d3a6'},gSec);
 el('line',{x1:court.x+court.w/2,y1:court.y+5,x2:court.x+court.w/2,y2:court.y+court.h-5,stroke:'#fff','stroke-width':.6},gSec);
+/* 階ごとの段差：外側の階ほど影を大きくし、階ごとに下地の帯を敷く */
+const levelOf=s=>/^\d{3}$/.test(s.n)?s.n[0]:(/SUITE/i.test(s.n)?'4':'0');
+const LVS={'1':{band:'#cfd8cc',dy:.7,name:'100'},'3':{band:'#c4cadb',dy:1.3,name:'300'},'4':{band:'#cfc4dc',dy:1.5,name:'SB'},'5':{band:'#e2d2b8',dy:2,name:'500'},'7':{band:'#c9c9c9',dy:2.6,name:'700'},'0':{band:null,dy:.5}};
+const defs=el('defs',{},svg);svg.insertBefore(defs,svg.firstChild);
+const gLv={};
+for(const k of ['0','1','3','4','5','7']){const f=el('filter',{id:'sh'+k,x:'-10%',y:'-10%',width:'120%',height:'130%'},defs);
+  el('feDropShadow',{dx:0,dy:LVS[k].dy,stdDeviation:LVS[k].dy*.7,'flood-color':'#000','flood-opacity':.35},f);
+  gLv[k]=el('g',{filter:`url(#sh${k})`},gSec)}
+for(const k of ['7','5','4','3','1'])for(const s of ARENA.s)if(levelOf(s)===k)
+  el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:LVS[k].band,stroke:LVS[k].band,'stroke-width':k==='4'?5:10,'stroke-linejoin':'round'},gBand);
 for(const s of ARENA.s){
   const [,,col]=catOf(s);
-  const pg=el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:col,stroke:'#fff','stroke-width':.6,'data-sec':s.n},gSec);
+  const pg=el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:col,stroke:'#fff','stroke-width':.6,'data-sec':s.n},gLv[levelOf(s)]);
   pg.style.cursor='pointer';
   const cx=s.p.reduce((a,p)=>a+p[0],0)/s.p.length, cy=s.p.reduce((a,p)=>a+p[1],0)/s.p.length;
   s.cx=cx;s.cy=cy;
@@ -671,7 +682,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='★（通路側）の付け方を見直し：コートサイドと、隣のセクションに接している端には付けないようにしました。スクショ読み取りはいったん外しました';
+const APP_NOTE='座席マップを立体的にしました（階ごとに下地の帯と影を付け、外側の階ほど高く見えるように）';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
