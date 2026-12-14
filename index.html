@@ -143,6 +143,7 @@ const isHoliday=d=>{const w=new Date(d+'T00:00:00').getDay();return w===0||w===6
 const estType=d=>isHoliday(d)?'フレックス・スタンダード':'フレックス・バリュー';
 const shortT=p=>p.replace('フレックス・','');
 function gameType(d){const c=meta[d]&&meta[d].ptype||null;return c?{t:c,conf:true}:{t:estType(d),conf:false}}
+function setGamePlan(d,v){meta[d]={...(meta[d]||{}),plan:!!v,updatedAt:Date.now()};saveMeta();refresh()}
 function setGameType(d,v){meta[d]={...(meta[d]||{}),ptype:v||null,updatedAt:Date.now()};saveMeta();refresh()}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -463,7 +464,8 @@ function renderGames(){const v=document.getElementById('v-games');
    <select style="width:auto;font-size:13px;padding:4px 6px" onchange="setGameType('${g.d}',this.value)"><option value="">区分を確定…</option>${PRICE_TYPES.filter(p=>p!=='不明').map(p=>`<option ${gt.conf&&gt.t===p?'selected':''}>${p}</option>`).join('')}${gt.conf?'<option value="">（推定に戻す）</option>':''}</select></div>
    <div class="sub" style="margin-top:6px">${g.fc&&g.fc>=today?`<b style="color:var(--tx);font-size:14px">LIGHT先行 ${fmtD(g.fc)} 12:00〜</b>`:`LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜`} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
    ${rs.map(r=>`<div class="sub">🎫 ${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番 ・ ${r.people}人 ・ ${hasPrice(r)?yen(total(r)):'—'}${r.est?'（仮）':''}</div>`).join('')}
-   <button class="btn sm sec" style="margin-top:8px" onclick="openForm(null,{game:'${g.d}'})">この試合の記録を追加</button></div>`}).join('')}
+   <div class="row" style="margin-top:8px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn sm sec" onclick="openForm(null,{game:'${g.d}'})">この試合の記録を追加</button>
+   ${g.d>=today&&!rs.length?`<button class="btn sm sec" style="${st==='plan'?`background:${ST.plan.c};color:#fff`:''}" onclick="setGamePlan('${g.d}',${st!=='plan'})">${st==='plan'?'★ 観戦予定（外す）':'☆ 観戦予定にする'}</button>`:''}</div></div>`}).join('')}
 
 /* ---------- 記録一覧 ---------- */
 function renderRecs(){const v=document.getElementById('v-recs');const rs=recs.slice().sort((a,b)=>b.game.localeCompare(a.game));
