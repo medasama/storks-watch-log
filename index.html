@@ -149,7 +149,8 @@ const isHoliday=d=>{const w=new Date(d+'T00:00:00').getDay();return w===0||w===6
 const estType=d=>isHoliday(d)?'フレックス・スタンダード':'フレックス・バリュー';
 const shortT=p=>p.replace('フレックス・','');
 function gameType(d){const c=meta[d]&&meta[d].ptype||null;return c?{t:c,conf:true}:{t:estType(d),conf:false}}
-function setGamePlan(d,v){meta[d]={...(meta[d]||{}),plan:!!v,updatedAt:Date.now()};saveMeta();refresh()}
+function setGamePlan(d,v){meta[d]={...(meta[d]||{}),plan:!!v,...(v?{}:{bought:false}),updatedAt:Date.now()};saveMeta();refresh()}
+function setGameBought(d,v){meta[d]={...(meta[d]||{}),bought:!!v,...(v?{plan:true}:{}),updatedAt:Date.now()};saveMeta();refresh()}
 function setGameType(d,v){meta[d]={...(meta[d]||{}),ptype:v||null,updatedAt:Date.now()};saveMeta();refresh()}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -337,9 +338,11 @@ function seatNumbers(n,label){const s=SEC[n],b=BAND_OF[n];if(!s||!b||START[n]==n
 
 /* ---------- 試合・記録の状態（色分け） ---------- */
 /* 座席マップの席種の色（緑・青）と重ならない色にする */
-const ST={done:{l:'観戦した',c:'#d1203a'},miss:{l:'観戦していない',c:'#8f948f'},got:{l:'チケット取得済み',c:'#7b2cbf'},want:{l:'観戦予定（発売後・未購入）',c:'#e64980'},plan:{l:'観戦予定（発売前）',c:'#f08c00'},none:{l:'未定',c:'#c9ccc7'}};
-function gameStatus(d){const has=recs.some(r=>r.game===d);if(d<today)return has?'done':'miss';if(has)return 'got';if(!(meta[d]&&meta[d].plan))return 'none';const g=gameBy(d);return g&&onSaleNow(g)?'want':'plan'}
+const ST={done:{l:'観戦した',c:'#d1203a'},miss:{l:'観戦していない',c:'#8f948f'},got:{l:'購入済み',c:'#7b2cbf'},want:{l:'行きたい・未購入',c:'#e64980'},plan:{l:'行きたい・発売前',c:'#f08c00'},none:{l:'未定',c:'#c9ccc7'}};
+function gameStatus(d){const has=recs.some(r=>r.game===d);if(d<today)return has?'done':'miss';if(has||(meta[d]&&meta[d].bought))return 'got';if(!(meta[d]&&meta[d].plan))return 'none';const g=gameBy(d);return g&&onSaleNow(g)?'want':'plan'}
 const recStatus=r=>r.game<today?'done':'got';
+const noSeat=d=>d>=today&&!!(meta[d]&&meta[d].bought)&&!recs.some(r=>r.game===d);
+const NOSEAT_TAG='<span class="tag" style="background:#fff;color:#7b2cbf;border:1px solid #7b2cbf">席未入力</span>';
 const stTag=k=>`<span class="tag" style="background:${ST[k].c};color:#fff">${ST[k].l}</span>`;
 
 /* ---------- 印 ---------- */
@@ -473,17 +476,18 @@ function renderGames(){const v=document.getElementById('v-games');
    <a class="btn sec" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="${TICKET_LIST}" target="_blank" rel="noopener">チケットサイトの試合一覧を開く</a></div>`:'')+
   list.map(g=>{const rs=recs.filter(r=>r.game===g.d);const gt=gameType(g.d);const st=gameStatus(g.d);
    return `<div class="card" style="border-left:6px solid ${ST[st].c};cursor:pointer" onclick="openGame('${g.d}')"><div class="row"><div><div class="big">${fmtD(g.d)} <span style="font-size:14px;font-weight:400">${g.t}</span></div><div>vs ${esc(g.o)}</div></div>
-   <div style="text-align:right">${stTag(st)}<div class="sub" style="margin-top:4px">${gt.conf?'':'推定：'}${shortT(gt.t)}</div>${needType(g)?'<div style="margin-top:4px"><span class="tag" style="background:#d1203a;color:#fff">🔔 区分を確認</span></div>':''}</div></div>
+   <div style="text-align:right">${stTag(st)}${noSeat(g.d)?'<br>'+NOSEAT_TAG:''}<div class="sub" style="margin-top:4px">${gt.conf?'':'推定：'}${shortT(gt.t)}</div>${needType(g)?'<div style="margin-top:4px"><span class="tag" style="background:#d1203a;color:#fff">🔔 区分を確認</span></div>':''}</div></div>
    <div class="sub" style="margin-top:6px">${g.fc&&g.fc>=today?`<b style="color:var(--tx);font-size:14px">LIGHT先行 ${fmtD(g.fc)} 12:00〜</b>`:`LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜`} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
    ${rs.map(r=>`<div class="sub">🎫 ${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番 ・ ${r.people}人 ・ ${hasPrice(r)?yen(total(r)):'—'}${r.est?'（仮）':''}</div>`).join('')}</div>`}).join('')}
 
 /* ---------- 試合の編集画面 ---------- */
 function openGame(d){const g=gameBy(d);if(!g)return;
   const draw_=()=>{const rs=recs.filter(r=>r.game===d);const st=gameStatus(d);const gt=gameType(d);const past=d<today;
-    const onSale=onSaleNow(g);const plan=!!(meta[d]&&meta[d].plan)||rs.length>0;
-    document.getElementById('dlgBody').innerHTML=`<div class="row"><div><h3 style="margin:0">${fmtD(d)} ${g.t} vs ${esc(g.o)}</h3><div style="margin-top:4px">${stTag(st)}</div></div><button class="btn sm sec" onclick="dlg.close()">×</button></div>
+    const onSale=onSaleNow(g);const bought=!!(meta[d]&&meta[d].bought)||rs.length>0;const plan=!!(meta[d]&&meta[d].plan)||bought;
+    document.getElementById('dlgBody').innerHTML=`<div class="row"><div><h3 style="margin:0">${fmtD(d)} ${g.t} vs ${esc(g.o)}</h3><div style="margin-top:4px">${stTag(st)}${noSeat(d)?NOSEAT_TAG:''}</div></div><button class="btn sm sec" onclick="dlg.close()">×</button></div>
     <div class="sub" style="margin-top:8px">${g.fc&&g.fc>=today?'<b style="color:var(--tx)">':''}LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜${g.fc&&g.fc>=today?'</b>':''} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
-    ${past?'':`<label style="display:flex;gap:8px;align-items:center;margin:14px 0 4px;color:var(--tx);font-size:16px;font-weight:700"><input type="checkbox" id="g-plan" style="width:22px;height:22px" ${plan?'checked':''} ${rs.length?'disabled':''}>観戦予定</label>`}
+    ${past?'':`<label style="display:flex;gap:8px;align-items:center;margin:14px 0 4px;color:var(--tx);font-size:16px;font-weight:700"><input type="checkbox" id="g-plan" style="width:22px;height:22px" ${plan?'checked':''} ${bought?'disabled':''}>観戦予定（行きたい）</label>
+    ${plan&&onSale?`<label style="display:flex;gap:8px;align-items:center;margin:8px 0 4px;color:var(--tx);font-size:16px;font-weight:700"><input type="checkbox" id="g-bought" style="width:22px;height:22px" ${bought?'checked':''} ${rs.length?'disabled':''}>チケット購入済み</label>`:''}`}
     <div id="g-tix"></div>
     <label>価格の区分</label><select id="g-ptype"><option value="">${gt.conf?'推定に戻す':'推定：'+shortT(estType(d))}</option>${PRICE_TYPES.filter(p=>p!=='不明').map(p=>`<option value="${p}" ${gt.conf&&gt.t===p?'selected':''}>${p.replace('フレックス・','')}${gt.conf&&gt.t===p?'（確定）':''}</option>`).join('')}</select>
     ${needType(g)?'<div class="sub" style="margin-top:6px;color:#d1203a;font-weight:700">🔔 発売が始まりました。区分を確認して選んでください</div>':''}
@@ -492,12 +496,14 @@ function openGame(d){const g=gameBy(d);if(!g)return;
     <div class="dlg-foot"><button class="btn sec" onclick="dlg.close()">閉じる</button></div>`;
     const tix=document.getElementById('g-tix');
     const showTix=on=>{if(!on&&!past){tix.innerHTML='';return}
-      if(past||onSale){tix.innerHTML=`<div class="card" style="margin-top:8px"><b>${past?'観戦した席':'予約したチケット'}</b>
+      if(!past&&onSale&&!bought){tix.innerHTML='<div class="sub" style="margin-top:4px">買ったら「チケット購入済み」にチェックすると、席を入力できます</div>';return}
+      if(past||onSale){tix.innerHTML=`<div class="card" style="margin-top:8px"><b>${past?'観戦した席':'購入したチケット'}</b>
         ${rs.length?rs.map(r=>`<div class="rec" style="cursor:pointer" onclick="openForm('${r.id}')"><div class="row"><span>${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番</span><span>${hasPrice(r)?yen(total(r)):'—'}</span></div><div class="sub">${r.people}人 ・ ${esc(r.ttype)}（タップで編集）</div></div>`).join(''):'<div class="sub" style="margin-top:4px">まだ入力されていません</div>'}
-        <button class="btn" style="margin-top:8px" onclick="openForm(null,{game:'${d}'})">${past?'観戦した席を入力':'予約した席を入力'}</button></div>`}
-      else tix.innerHTML=`<div class="card" style="margin-top:8px;background:#fff7ec;border-color:#f6d3a3"><b>発売前</b><div class="sub">LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜 になったら、ここから予約した席を入力できます</div></div>`};
+        <button class="btn" style="margin-top:8px" onclick="openForm(null,{game:'${d}'})">${past?'観戦した席を入力':'席を入力'}</button></div>`}
+      else tix.innerHTML=`<div class="card" style="margin-top:8px;background:#fff7ec;border-color:#f6d3a3"><b>発売前</b><div class="sub">LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜 から買えます</div></div>`};
     showTix(past||plan);
     const pc=document.getElementById('g-plan');if(pc)pc.onchange=()=>{setGamePlan(d,pc.checked);draw_()};
+    const bc=document.getElementById('g-bought');if(bc)bc.onchange=()=>{setGameBought(d,bc.checked);draw_()};
     document.getElementById('g-ptype').onchange=e=>{setGameType(d,e.target.value);draw_();renderGames()};
   };
   draw_();if(!dlg.open)dlg.showModal()}
@@ -599,7 +605,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='更新したときに、変わった内容をここに一言出すようにしました';
+const APP_NOTE='試合の分け方を整理しました（行きたい・発売前／行きたい・未購入／購入済み）。試合の画面に「チケット購入済み」のチェックを追加';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
