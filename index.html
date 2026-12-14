@@ -105,7 +105,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;display:blo
 </main>
 <nav>
   <button data-v="map" class="on"><span>🏟</span>座席マップ</button>
-  <button data-v="games"><span>📅</span>試合</button>
+  <button data-v="games" style="position:relative"><span>📅</span>試合<i id="gBadge" style="display:none;position:absolute;top:2px;left:50%;margin-left:8px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d1203a;color:#fff;font:700 11px/18px sans-serif;font-style:normal"></i></button>
   <button data-v="recs"><span>🎫</span>観戦記録</button>
   <button data-v="stats"><span>📊</span>集計</button>
 </nav>
@@ -135,7 +135,10 @@ const SEC=Object.fromEntries(ARENA.s.map(s=>[s.n,s]));
 const gameBy=d=>GAMES.find(g=>g.d===d);
 const yen=n=>(n===''||n==null||isNaN(n))?'—':Number(n).toLocaleString('ja-JP')+'円';
 const fmtD=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()}(${'日月火水木金土'[x.getDay()]})`};
-const today=new Date().toISOString().slice(0,10);
+const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const TICKET_LIST='https://ticket.bleague.jp/clubs/ns/events';
+function onSaleNow(g){if(!g.fc)return false;if(g.fc<today)return true;return g.fc===today&&new Date().getHours()>=12}
+function needType(g){return g.d>=today&&onSaleNow(g)&&!gameType(g.d).conf}
 const total=r=>Math.max(0,(Number(r.price)||(Number(r.unit)||0)*(Number(r.people)||0))+(Number(r.fee)||0)-(Number(r.coupon)||0));
 const hasPrice=r=>(r.price!==''&&r.price!=null&&r.price!==0)||(r.unit!==''&&r.unit!=null&&r.unit!==0);
 const HOLI=new Set(['2026-09-21','2026-09-22','2026-09-23','2026-10-12','2026-11-03','2026-11-23','2027-01-01','2027-01-11','2027-02-11','2027-02-23','2027-03-21','2027-03-22','2027-04-29']);
@@ -461,24 +464,31 @@ document.getElementById('addTop').onclick=()=>openForm(null);
 /* ---------- 試合一覧 ---------- */
 let gFilter='next';
 function renderGames(){const v=document.getElementById('v-games');
+  const need=GAMES.filter(needType);const bd=document.getElementById('gBadge');if(bd){bd.textContent=need.length;bd.style.display=need.length?'block':'none'}
   const list=GAMES.filter(g=>gFilter==='all'||(gFilter==='next'?g.d>=today:g.d<today));
   v.innerHTML=`<div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
   `<div class="sub" style="margin:-2px 0 10px;display:flex;flex-wrap:wrap;gap:4px">${['done','miss','got','plan','none'].map(stTag).join('')}</div>`+
+  (need.length?`<div class="card" style="background:#fff7ec;border-color:#f6d3a3"><b>🔔 発売開始・区分を確認</b><div class="sub">チケットサイトの試合一覧のバナー（TICKET CATEGORY）で確認して、試合を押して区分を選んでください</div>
+   ${need.map(g=>`<div class="row" style="margin-top:6px;cursor:pointer" onclick="openGame('${g.d}')"><span>${fmtD(g.d)} vs ${esc(g.o)}</span><span class="sub">区分を入れる ›</span></div>`).join('')}
+   <a class="btn sec" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="${TICKET_LIST}" target="_blank" rel="noopener">チケットサイトの試合一覧を開く</a></div>`:'')+
   list.map(g=>{const rs=recs.filter(r=>r.game===g.d);const gt=gameType(g.d);const st=gameStatus(g.d);
    return `<div class="card" style="border-left:6px solid ${ST[st].c};cursor:pointer" onclick="openGame('${g.d}')"><div class="row"><div><div class="big">${fmtD(g.d)} <span style="font-size:14px;font-weight:400">${g.t}</span></div><div>vs ${esc(g.o)}</div></div>
-   <div style="text-align:right">${stTag(st)}<div class="sub" style="margin-top:4px">${gt.conf?'':'推定：'}${shortT(gt.t)}</div></div></div>
+   <div style="text-align:right">${stTag(st)}<div class="sub" style="margin-top:4px">${gt.conf?'':'推定：'}${shortT(gt.t)}</div>${needType(g)?'<div style="margin-top:4px"><span class="tag" style="background:#d1203a;color:#fff">🔔 区分を確認</span></div>':''}</div></div>
    <div class="sub" style="margin-top:6px">${g.fc&&g.fc>=today?`<b style="color:var(--tx);font-size:14px">LIGHT先行 ${fmtD(g.fc)} 12:00〜</b>`:`LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜`} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
    ${rs.map(r=>`<div class="sub">🎫 ${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番 ・ ${r.people}人 ・ ${hasPrice(r)?yen(total(r)):'—'}${r.est?'（仮）':''}</div>`).join('')}</div>`}).join('')}
 
 /* ---------- 試合の編集画面 ---------- */
 function openGame(d){const g=gameBy(d);if(!g)return;
   const draw_=()=>{const rs=recs.filter(r=>r.game===d);const st=gameStatus(d);const gt=gameType(d);const past=d<today;
-    const onSale=g.fc&&g.fc<=today;const plan=!!(meta[d]&&meta[d].plan)||rs.length>0;
+    const onSale=onSaleNow(g);const plan=!!(meta[d]&&meta[d].plan)||rs.length>0;
     document.getElementById('dlgBody').innerHTML=`<div class="row"><div><h3 style="margin:0">${fmtD(d)} ${g.t} vs ${esc(g.o)}</h3><div style="margin-top:4px">${stTag(st)}</div></div><button class="btn sm sec" onclick="dlg.close()">×</button></div>
     <div class="sub" style="margin-top:8px">${g.fc&&g.fc>=today?'<b style="color:var(--tx)">':''}LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜${g.fc&&g.fc>=today?'</b>':''} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
     ${past?'':`<label style="display:flex;gap:8px;align-items:center;margin:14px 0 4px;color:var(--tx);font-size:16px;font-weight:700"><input type="checkbox" id="g-plan" style="width:22px;height:22px" ${plan?'checked':''} ${rs.length?'disabled':''}>観戦予定</label>`}
     <div id="g-tix"></div>
     <label>価格の区分</label><select id="g-ptype"><option value="">${gt.conf?'推定に戻す':'推定：'+shortT(estType(d))}</option>${PRICE_TYPES.filter(p=>p!=='不明').map(p=>`<option value="${p}" ${gt.conf&&gt.t===p?'selected':''}>${p.replace('フレックス・','')}${gt.conf&&gt.t===p?'（確定）':''}</option>`).join('')}</select>
+    ${needType(g)?'<div class="sub" style="margin-top:6px;color:#d1203a;font-weight:700">🔔 発売が始まりました。区分を確認して選んでください</div>':''}
+    <div class="sub" style="margin-top:4px">チケットサイトの試合一覧のバナー（TICKET CATEGORY）に出ています</div>
+    <a class="btn sec" style="display:block;text-align:center;margin-top:6px;text-decoration:none" href="${TICKET_LIST}" target="_blank" rel="noopener">チケットサイトの試合一覧を開く</a>
     <div class="dlg-foot"><button class="btn sec" onclick="dlg.close()">閉じる</button></div>`;
     const tix=document.getElementById('g-tix');
     const showTix=on=>{if(!on&&!past){tix.innerHTML='';return}
@@ -488,7 +498,7 @@ function openGame(d){const g=gameBy(d);if(!g)return;
       else tix.innerHTML=`<div class="card" style="margin-top:8px;background:#fff7ec;border-color:#f6d3a3"><b>発売前</b><div class="sub">LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜 になったら、ここから予約した席を入力できます</div></div>`};
     showTix(past||plan);
     const pc=document.getElementById('g-plan');if(pc)pc.onchange=()=>{setGamePlan(d,pc.checked);draw_()};
-    document.getElementById('g-ptype').onchange=e=>{setGameType(d,e.target.value);draw_()};
+    document.getElementById('g-ptype').onchange=e=>{setGameType(d,e.target.value);draw_();renderGames()};
   };
   draw_();if(!dlg.open)dlg.showModal()}
 
