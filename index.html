@@ -337,8 +337,8 @@ function seatNumbers(n,label){const s=SEC[n],b=BAND_OF[n];if(!s||!b||START[n]==n
 
 /* ---------- 試合・記録の状態（色分け） ---------- */
 /* 座席マップの席種の色（緑・青）と重ならない色にする */
-const ST={done:{l:'観戦した',c:'#d1203a'},miss:{l:'観戦していない',c:'#8f948f'},got:{l:'チケット取得済み',c:'#7b2cbf'},plan:{l:'観戦予定（発売前）',c:'#f08c00'},none:{l:'未定',c:'#c9ccc7'}};
-function gameStatus(d){const has=recs.some(r=>r.game===d);if(d<today)return has?'done':'miss';if(has)return 'got';return meta[d]&&meta[d].plan?'plan':'none'}
+const ST={done:{l:'観戦した',c:'#d1203a'},miss:{l:'観戦していない',c:'#8f948f'},got:{l:'チケット取得済み',c:'#7b2cbf'},want:{l:'観戦予定（発売後・未購入）',c:'#e64980'},plan:{l:'観戦予定（発売前）',c:'#f08c00'},none:{l:'未定',c:'#c9ccc7'}};
+function gameStatus(d){const has=recs.some(r=>r.game===d);if(d<today)return has?'done':'miss';if(has)return 'got';if(!(meta[d]&&meta[d].plan))return 'none';const g=gameBy(d);return g&&onSaleNow(g)?'want':'plan'}
 const recStatus=r=>r.game<today?'done':'got';
 const stTag=k=>`<span class="tag" style="background:${ST[k].c};color:#fff">${ST[k].l}</span>`;
 
@@ -467,7 +467,7 @@ function renderGames(){const v=document.getElementById('v-games');
   const need=GAMES.filter(needType);const bd=document.getElementById('gBadge');if(bd){bd.textContent=need.length;bd.style.display=need.length?'block':'none'}
   const list=GAMES.filter(g=>gFilter==='all'||(gFilter==='next'?g.d>=today:g.d<today));
   v.innerHTML=`<div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
-  `<div class="sub" style="margin:-2px 0 10px;display:flex;flex-wrap:wrap;gap:4px">${['done','miss','got','plan','none'].map(stTag).join('')}</div>`+
+  `<div class="sub" style="margin:-2px 0 10px;display:flex;flex-wrap:wrap;gap:4px">${['done','miss','got','want','plan','none'].map(stTag).join('')}</div>`+
   (need.length?`<div class="card" style="background:#fff7ec;border-color:#f6d3a3"><b>🔔 発売開始・区分を確認</b><div class="sub">チケットサイトの試合一覧のバナー（TICKET CATEGORY）で確認して、試合を押して区分を選んでください</div>
    ${need.map(g=>`<div class="row" style="margin-top:6px;cursor:pointer" onclick="openGame('${g.d}')"><span>${fmtD(g.d)} vs ${esc(g.o)}</span><span class="sub">区分を入れる ›</span></div>`).join('')}
    <a class="btn sec" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="${TICKET_LIST}" target="_blank" rel="noopener">チケットサイトの試合一覧を開く</a></div>`:'')+
