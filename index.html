@@ -266,12 +266,33 @@ function seatPosWest(n,s,b,label,num){
   const best=pts.reduce((m,p)=>Math.abs(p.y-Y)<Math.abs(m.y-Y)?p:m,pts[0]);
   if(num<START[n]||Math.abs(best.y-Y)>1.2)return {x:mid.x,y:mid.y,lv:'row'};
   return {x:best.x,y:best.y,lv:(b.ok&&VERIFIED.has(n))?'seat':'approx'}}
+/* コーナー（斜めの列）：コートからの距離順に列を並べ、帯の手前側の端から番号を数える推定 */
+const COURT_CX=court.x+court.w/2;
+function cornerRows(s){if(s._cr)return s._cr;
+  const isD=a=>Math.abs(Math.sin(a))>0.2&&Math.abs(Math.cos(a))>0.2;
+  const rs=s.r.filter(r=>isD(r[2])).map(r=>({r,c:Math.abs(-Math.sin(r[2])*(r[0]-COURT_CX)+Math.cos(r[2])*(r[1]-CENTER_Y))})).sort((p,q)=>p.c-q.c);
+  const g=[];for(const o of rs){const l=g[g.length-1];if(l&&Math.abs(l.c-o.c)<2.5)l.rows.push(o.r);else g.push({c:o.c,rows:[o.r]})}
+  return s._cr=g}
+function seatPosCorner(n,s,label,num){
+  const L=String(label||'').replace(/[北南東西\s列]/g,'').toUpperCase();if(!L||n.length!==3)return null;
+  let k=null;if(n[0]==='1'){if(/^[A-G]$/.test(L))k='ABCDEFG'.indexOf(L);else if(/^\d+$/.test(L))k=6+ +L}
+  else if(n[0]==='3'&&/^\d+$/.test(L))k=+L-8;else if(/[57]/.test(n[0])&&/^\d+$/.test(L))k=+L-1;
+  const g=cornerRows(s);if(k==null||k<0||!g[k])return null;
+  const a=g[k].rows[0][2],ca=Math.cos(a),sa=Math.sin(a);
+  const pts=g[k].rows.flatMap(seatList).map(p=>({...p,t:p.x*ca+p.y*sa})).sort((p,q)=>p.t-q.t);
+  const mid=pts[Math.floor(pts.length/2)];const b=BAND_OF[n];
+  if(!b||!num||START[n]==null)return {x:mid.x,y:mid.y,lv:'row'};
+  const i=b.secs.indexOf(n);const ref=SEC[b.secs[i-1]]||SEC[b.secs[i+1]];
+  const d=(p,o)=>Math.hypot(p.x-o.cx,p.y-o.cy);
+  let list=pts;if(ref){const nearFirst=d(pts[0],ref)<d(pts[pts.length-1],ref);const fromPrev=!!SEC[b.secs[i-1]];list=(nearFirst===fromPrev)?pts:pts.slice().reverse()}
+  const idx=num-START[n];if(idx<0||idx>=list.length)return {x:mid.x,y:mid.y,lv:'row'};
+  return {x:list[idx].x,y:list[idx].y,lv:'approx'}}
 function seatPos(n,label,num){
   const s=SEC[n];if(!s)return null;
   if(BAND_OF[n]&&BAND_OF[n].axis==='y')return seatPosWest(n,s,BAND_OF[n],label,num);
   const Y=rowTargetY(n,s,label);
   const rows=Y==null?[]:s.r.filter(r=>isH(r[2])&&Math.abs(r[1]-Y)<1.3);
-  if(!rows.length)return {x:s.cx,y:s.cy,lv:'sec'};
+  if(!rows.length)return seatPosCorner(n,s,label,num)||{x:s.cx,y:s.cy,lv:'sec'};
   const pts=rows.flatMap(seatList).sort((p,q)=>p.x-q.x);const mid=pts[Math.floor(pts.length/2)];
   const b=BAND_OF[n];if(!b||!num||START[n]==null)return {x:mid.x,y:mid.y,lv:'row'};
   const hx=s.r.filter(r=>isH(r[2])).flatMap(seatList).map(p=>p.x);
@@ -282,10 +303,10 @@ function seatPos(n,label,num){
   return {x:best.x,y:best.y,lv:(b.ok&&VERIFIED.has(n))?'seat':'approx'}}
 function recPositions(r){
   if(r.pin)return [{x:r.pin.x,y:r.pin.y,lv:'pin'}];
-  const nums=String(r.seats||'').split(/[,、\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x));
+  const nums=String(r.seats||'').split(/[,、，.．・\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x));
   if(!nums.length)return [seatPos(r.sec,r.row,null)].filter(Boolean);
   return nums.map(k=>seatPos(r.sec,r.row,k)).filter(Boolean)}
-const LV={seat:'席まで自動で特定',approx:'席を推定（規則が未確認のエリア）',row:'列まで推定（番号の規則が未確認）',sec:'セクションのみ',pin:'地図で指定した位置'};
+const LV={seat:'席まで自動で特定',approx:'席を推定（規則が未確認のエリア・コーナー）',row:'列まで推定（番号の規則が未確認）',sec:'セクションのみ',pin:'地図で指定した位置'};
 
 /* ---------- 入力用：列・番号の候補 ---------- */
 const prefixOf=s=>s.a==='北エリア'?'北':s.a==='南エリア'?'南':s.a==='西エリア'?'西':'';
@@ -383,7 +404,7 @@ function openForm(id,pre={},isDraft=false){
   /* 列と番号 */
   const curPref=()=>{const s=SEC[$('f-sec').value];return s?prefixOf(s):''};
   const rowVal=()=>{const o=$('f-rowsel');return o.style.display!=='none'&&o.value?curPref()+o.value:$('f-row').value.trim()};
-  let picked=new Set(String(r.seats||'').split(/[,、\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x)));
+  let picked=new Set(String(r.seats||'').split(/[,、，.．・\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x)));
   const renderSeats=()=>{const n=$('f-sec').value;const lab=rowVal();const list=n&&lab?seatNumbers(n,lab):[];const box=$('f-chips');
     if(list.length){box.style.display='';$('f-seats').style.display='none';
       box.innerHTML=list.map(k=>`<button type="button" class="${picked.has(k)?'on':''}" data-k="${k}">${k}</button>`).join('');
