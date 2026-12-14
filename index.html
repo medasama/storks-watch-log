@@ -198,10 +198,16 @@ for(const s of ARENA.s){
   for(const [rx,ry,a,n] of s.r){
     const L=(n-1)*PITCH, ca=Math.cos(a), sa=Math.sin(a);
     for(let i=0;i<n;i++){const t2=-L/2+i*PITCH;const X=rx+t2*ca,Y=ry+t2*sa;
-      if(n>1&&(i===0||i===n-1))el('polygon',{points:starPts(X,Y,1.55),fill:'rgba(255,233,140,.95)','data-sec':s.n},gSeat);
+      if(n>1&&(i===0||i===n-1)&&/^\d{3}$/.test(s.n)&&!touchesOther(s,X,Y))el('polygon',{points:starPts(X,Y,1.55),fill:'rgba(255,233,140,.95)','data-sec':s.n},gSeat);
       else el('circle',{cx:X.toFixed(1),cy:Y.toFixed(1),r:1.05,fill:'rgba(255,255,255,.55)','data-sec':s.n},gSeat)}
   }
 }
+/* 列の端が隣のセクションに接している（通路でない）か */
+function segDist(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((px-a[0])*dx+(py-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy)}
+function touchesOther(s,x,y){for(const o of ARENA.s){if(o===s)continue;const p=o.p;
+    if(o._x0==null){const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);o._x0=Math.min(...xs);o._x1=Math.max(...xs);o._y0=Math.min(...ys);o._y1=Math.max(...ys)}
+    if(x<o._x0-3||x>o._x1+3||y<o._y0-3||y>o._y1+3)continue;
+    for(let i=0;i<p.length;i++)if(segDist(x,y,p[i],p[(i+1)%p.length])<5)return true}return false}
 function starPts(x,y,R){const p=[];for(let i=0;i<10;i++){const r=i%2?R*.45:R,a=-Math.PI/2+i*Math.PI/5;p.push((x+r*Math.cos(a)).toFixed(2)+','+(y+r*Math.sin(a)).toFixed(2))}return p.join(' ')}
 let vb={x:0,y:0,w:ARENA.w}; let aspect=1;
 function fit(){const r=svg.getBoundingClientRect();aspect=r.height/r.width||1.5;
@@ -424,9 +430,6 @@ function openForm(id,pre={},isDraft=false){
   if(!r.ptype)r.ptype=gameType(r.game).t;
   const secOpts=ARENA.s.map(s=>s.n).sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
   document.getElementById('dlgBody').innerHTML=`<div class="row"><h3 style="margin:0">${base||isDraft&&recs.some(x=>x.id===r.id)?'記録を編集':'観戦記録を追加'}</h3><button class="btn sm sec" id="fx">×</button></div>
-  <div class="card" style="margin:10px 0 4px;padding:10px;background:#f4f5f3"><div class="sub" style="margin-bottom:6px">チケット画面のスクショから読み取る（席・券種）</div>
-   <div class="row" style="gap:6px"><button type="button" class="btn sm sec" style="flex:1" id="f-paste">📋 貼り付け</button><label class="btn sm sec" style="flex:1;text-align:center;margin:0;cursor:pointer">🖼 写真から選ぶ<input type="file" id="f-img" accept="image/*" multiple style="display:none"></label></div>
-   <div class="sub" id="f-ocr" style="margin-top:6px"></div></div>
   <label>試合 <a href="#" id="f-gamelink" class="sub" style="float:right">この試合の設定（区分など）›</a></label><select id="f-game">${GAMES.map(g=>`<option value="${g.d}" ${g.d===r.game?'selected':''}>${fmtD(g.d)} ${g.t} vs ${g.o}</option>`).join('')}</select>
   <div class="g2"><div><label>セクション</label><select id="f-sec"><option value="">選択</option>${secOpts.map(n=>`<option ${n===r.sec?'selected':''}>${n}</option>`).join('')}</select></div>
   <div><label>人数</label><select id="f-people">${Array.from({length:10},(_,i)=>`<option ${i+1==r.people?'selected':''}>${i+1}</option>`).join('')}</select></div></div>
@@ -518,37 +521,6 @@ function openForm(id,pre={},isDraft=false){
   dlg.querySelectorAll('input,select').forEach(x=>{x.addEventListener('input',()=>setTimeout(showSum));x.addEventListener('change',()=>setTimeout(showSum))});showSum();
   $('fx').onclick=()=>dlg.close();
   $('f-gamelink').onclick=e=>{e.preventDefault();openGame($('f-game').value)};
-  /* スクショからの読み取り（端末の中で処理。画像は外に送らない） */
-  const ocrMsg=s=>{$('f-ocr').innerHTML=s};
-  const applyOcr=res=>{
-    if(res.sec&&SEC[res.sec]){if($('f-sec').value!==res.sec){$('f-sec').value=res.sec;upd()}}
-    if(res.row){const L=res.row.replace(/^[北南東西]/,'');const sel=$('f-rowsel');const opts=rowOptions($('f-sec').value);
-      if(sel.style.display!=='none'&&opts.includes(L)){if(sel.value!==L){sel.value=L;picked=new Set();$('f-seats').value=''}$('f-row').style.display='none';renderSeats()}
-      else{if(sel.style.display!=='none')sel.value='__m';$('f-row').style.display='';$('f-row').value=res.row;renderSeats()}}
-    if(res.seat){const k=+res.seat;picked.add(k);const cur=new Set(String($('f-seats').value).split(/[,、，.．・\s]+/).filter(Boolean));cur.add(String(k));
-      $('f-seats').value=[...cur].sort((a,b)=>a-b).join(',');$('f-people').value=Math.min(10,cur.size);renderSeats()}
-    if(res.tt&&TICKET_TYPES.includes(res.tt)){$('f-ttype').value=res.tt;applyGuess()}
-    recalc()};
-  const parseOcr=txt=>{const ls=txt.split('\n').map(l=>l.replace(/\s+/g,'')).filter(Boolean);const res={};
-    for(const l of ls){const m=l.match(/(\d{3})セクショ/);if(m)res.sec=m[1];const s=l.match(/SUITEBOX(\d+)/i);if(s&&!res.sec)res.sec='SUITE BOX '+s[1]}
-    let ri=ls.findIndex(l=>/^[北南東西][A-GＡ-Ｇ0-9０-９]{1,2}$/.test(l));
-    if(ri>=0){res.row=ls[ri].replace(/[Ａ-Ｇ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));const n=ls.slice(ri+1).find(l=>/^\d{1,3}$/.test(l));if(n)res.seat=n}
-    for(const l of ls){if(/FC大人/.test(l))res.tt='FC大人';else if(/FC(こども|子ども|小人)/.test(l))res.tt='FCこども';else if(/一般大人/.test(l))res.tt='一般大人';else if(/一般(こども|子ども|小人)/.test(l))res.tt='一般こども'}
-    return res};
-  let tworker=null;
-  const loadT=()=>new Promise((ok,ng)=>{if(window.Tesseract)return ok();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>ng(new Error('読み取りの仕組みを読み込めませんでした（通信を確認してください）'));document.head.appendChild(sc)});
-  const runOcr=async blobs=>{try{ocrMsg('読み取り中…（初回は準備に少し時間がかかります）');await loadT();
-      if(!tworker){tworker=await Tesseract.createWorker('jpn');await tworker.setParameters({tessedit_pageseg_mode:'11'})}
-      const got=[];for(const b of blobs){const r2=await tworker.recognize(b);const res=parseOcr(r2.data.text);applyOcr(res);got.push(res)}
-      await tworker.terminate();tworker=null;
-      const f=got.map(x=>[x.sec&&x.sec+'セクション',x.row&&x.row+'列',x.seat&&x.seat+'番',x.tt].filter(Boolean).join(' ')||'読み取れませんでした');
-      ocrMsg('読み取り：'+f.map(esc).join(' ／ ')+'<br><b>合っているか確かめてから保存してください。</b>試合と金額は手で入れてください')}
-    catch(e){ocrMsg('読み取れませんでした：'+esc(e.message||String(e)))}};
-  $('f-img').onchange=e=>{const fs=[...e.target.files];if(fs.length)runOcr(fs);e.target.value=''};
-  $('f-paste').onclick=async()=>{try{if(!navigator.clipboard||!navigator.clipboard.read)throw new Error('この端末では貼り付けが使えません。「写真から選ぶ」を使ってください');
-      const items=await navigator.clipboard.read();const bl=[];for(const it of items){const ty=it.types.find(x=>x.startsWith('image/'));if(ty)bl.push(await it.getType(ty))}
-      if(!bl.length)throw new Error('コピーされた画像がありません。スクショを「コピー」してから押してください');runOcr(bl)}
-    catch(e){ocrMsg(esc(e.message||String(e)))}};
   if(split())renderItems();
   $('f-pick').onclick=()=>{const d=collect();if(!d.sec){alert('先にセクションを選んでください');return}startPick(d)};
   $('f-save').onclick=()=>{const d=collect();if(!d.sec){alert('セクションを選んでください');return}
@@ -699,7 +671,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='107の席番号の位置を1席ずらして、実際の席に合わせました';
+const APP_NOTE='★（通路側）の付け方を見直し：コートサイドと、隣のセクションに接している端には付けないようにしました。スクショ読み取りはいったん外しました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
