@@ -289,7 +289,7 @@ function cornerRows(s){if(s._cr)return s._cr;
   return s._cr=g}
 function seatPosCorner(n,s,label,num){
   const L=String(label||'').replace(/[北南東西\s列]/g,'').toUpperCase();if(!L||n.length!==3)return null;
-  let k=null;if(n[0]==='1'){if(/^[A-G]$/.test(L))k='ABCDEFG'.indexOf(L);else if(/^\d+$/.test(L))k=6+ +L}
+  let k=null;if(n[0]==='1'){if(/^\d+$/.test(L))k=+L-1} /* 100コーナー：コート側から1,2,3…（107 北5で確認） */
   else if(n[0]==='3'&&/^\d+$/.test(L))k=+L-(CORNER_OFF[n]||8);else if(/[57]/.test(n[0])&&/^\d+$/.test(L))k=+L-1;
   const g=cornerRows(s);if(k==null||k<0||!g[k])return null;
   const a=g[k].rows[0][2],ca=Math.cos(a),sa=Math.sin(a);
@@ -327,7 +327,7 @@ const prefixOf=s=>s.a==='北エリア'?'北':s.a==='南エリア'?'南':s.a==='�
 function rowOptions(n){const s=SEC[n];if(!s)return [];const p=prefixOf(s);let cand=[];
   const nums=(a,b)=>Array.from({length:b-a+1},(_,i)=>String(a+i));
   if(BAND_OF[n]&&BAND_OF[n].axis==='y')cand=nums(1,30);
-  else if(n.length===3&&n[0]==='1')cand=['A','B','C','D','E','F','G',...nums(1,6)];
+  else if(n.length===3&&n[0]==='1')cand=['A','B','C','D','E','F','G',...nums(1,10)];
   else if(n.length===3&&/[357]/.test(n[0]))cand=nums(1,30);
   return cand.filter(l=>{const q=seatPos(n,p+l,null);return q&&q.lv!=='sec'})}
 function seatNumbers(n,label){const s=SEC[n],b=BAND_OF[n];if(!s||!b||START[n]==null)return [];
@@ -698,7 +698,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='入力画面に、チケット画面のスクショから席・券種を読み取るボタンを追加。記録のある試合や観戦記録は、押すとすぐ編集画面が開きます';
+const APP_NOTE='100レベルのコーナー（107など）の列を1・2・3…に直しました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
