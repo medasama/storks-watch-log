@@ -282,6 +282,7 @@ function seatPosWest(n,s,b,label,num){
 const COURT_CX=court.x+court.w/2;
 /* コーナーで実際の席と照らし合わせて決めた、最前列の列番号（315：南18列が314側の端で後ろから3列目） */
 const CORNER_OFF={'315':9};
+const CORNER_SEAT_ADJ={'107':1}; /* 107 北5 78番が列の端（実際の席で確認） */
 function cornerRows(s){if(s._cr)return s._cr;
   const isD=a=>Math.abs(Math.sin(a))>0.2&&Math.abs(Math.cos(a))>0.2;
   const rs=s.r.filter(r=>isD(r[2])).map(r=>({r,c:Math.abs(-Math.sin(r[2])*(r[0]-COURT_CX)+Math.cos(r[2])*(r[1]-CENTER_Y))})).sort((p,q)=>p.c-q.c);
@@ -299,7 +300,7 @@ function seatPosCorner(n,s,label,num){
   const i=b.secs.indexOf(n);const ref=SEC[b.secs[i-1]]||SEC[b.secs[i+1]];
   const d=(p,o)=>Math.hypot(p.x-o.cx,p.y-o.cy);
   let list=pts;if(ref){const nearFirst=d(pts[0],ref)<d(pts[pts.length-1],ref);const fromPrev=!!SEC[b.secs[i-1]];list=(nearFirst===fromPrev)?pts:pts.slice().reverse()}
-  const idx=num-START[n];if(idx<0||idx>=list.length)return {x:mid.x,y:mid.y,lv:'row'};
+  const idx=num-START[n]+(CORNER_SEAT_ADJ[n]||0);if(idx<0||idx>=list.length)return {x:mid.x,y:mid.y,lv:'row'};
   return {x:list[idx].x,y:list[idx].y,lv:'approx'}}
 function seatPos(n,label,num){
   const s=SEC[n];if(!s)return null;
@@ -698,7 +699,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='100レベルのコーナー（107など）の列を1・2・3…に直しました';
+const APP_NOTE='107の席番号の位置を1席ずらして、実際の席に合わせました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
