@@ -75,9 +75,18 @@ td.n,th.n{text-align:right}
  nav button[data-v=map]{display:none}
  nav{justify-content:center}nav button{flex:0 0 160px}
 }
-dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);max-height:90vh}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);max-height:calc(100dvh - 24px);margin:auto}
 dialog::backdrop{background:rgba(0,0,0,.4)}
-.dlg{padding:14px 14px 18px;overflow:auto;max-height:90vh}
+.dlg{padding:14px 14px 0;overflow:auto;max-height:calc(100dvh - 24px)}
+.dlg-foot{position:sticky;bottom:0;background:#fff;padding:8px 0 calc(12px + env(safe-area-inset-bottom));margin-top:10px;border-top:1px solid var(--line)}
+.dlg-foot .btn{margin-top:6px}
+.g2>div{min-width:0}
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;display:block;min-height:42px}
+.catbox{font-size:15px;font-weight:700;color:var(--tx);padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#f7f8f6;min-height:42px;line-height:1.35}
+.prefrow{display:flex;gap:6px;align-items:center}.prefrow span{font-weight:700;font-size:16px;min-width:1.2em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;max-height:168px;overflow:auto;padding:2px}
+.chips button{min-width:44px;padding:8px 6px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:15px}
+.chips button.on{background:var(--g2);color:#fff;border-color:var(--g2);font-weight:700}
 </style>
 </head>
 <body>
@@ -278,6 +287,24 @@ function recPositions(r){
   return nums.map(k=>seatPos(r.sec,r.row,k)).filter(Boolean)}
 const LV={seat:'席まで自動で特定',approx:'席を推定（規則が未確認のエリア）',row:'列まで推定（番号の規則が未確認）',sec:'セクションのみ',pin:'地図で指定した位置'};
 
+/* ---------- 入力用：列・番号の候補 ---------- */
+const prefixOf=s=>s.a==='北エリア'?'北':s.a==='南エリア'?'南':s.a==='西エリア'?'西':'';
+function rowOptions(n){const s=SEC[n];if(!s)return [];const p=prefixOf(s);let cand=[];
+  const nums=(a,b)=>Array.from({length:b-a+1},(_,i)=>String(a+i));
+  if(BAND_OF[n]&&BAND_OF[n].axis==='y')cand=nums(1,30);
+  else if(n.length===3&&n[0]==='1')cand=['A','B','C','D','E','F','G',...nums(1,6)];
+  else if(n.length===3&&/[357]/.test(n[0]))cand=nums(1,30);
+  return cand.filter(l=>{const q=seatPos(n,p+l,null);return q&&q.lv!=='sec'})}
+function seatNumbers(n,label){const s=SEC[n],b=BAND_OF[n];if(!s||!b||START[n]==null)return [];
+  const out=new Set();
+  if(b.axis==='y'){const L=String(label).replace(/[北南東西\s列]/g,'');if(!/^\d+$/.test(L))return [];const X=b.row0+(+L-b.lab0)*4.8;
+    const rows=s.r.filter(r=>isV(r[2])&&Math.abs(r[0]-X)<1.3);const ext=Math.max(...s.r.filter(r=>isV(r[2])).flatMap(seatList).map(p=>p.y));
+    rows.flatMap(seatList).forEach(p=>out.add(START[n]+Math.round((ext-p.y)/PITCH)))}
+  else{const Y=rowTargetY(n,s,label);if(Y==null)return [];const rows=s.r.filter(r=>isH(r[2])&&Math.abs(r[1]-Y)<1.3);
+    const hx=s.r.filter(r=>isH(r[2])).flatMap(seatList).map(p=>p.x);const ext=b.dir===1?Math.min(...hx):Math.max(...hx);
+    rows.flatMap(seatList).forEach(p=>out.add(START[n]+Math.round(b.dir*(p.x-ext)/PITCH)))}
+  return [...out].sort((a,b)=>a-b)}
+
 /* ---------- 印 ---------- */
 function renderMarks(){
   gMark.innerHTML='';
@@ -324,10 +351,13 @@ function openForm(id,pre={},isDraft=false){
   document.getElementById('dlgBody').innerHTML=`<div class="row"><h3 style="margin:0">${base||isDraft&&recs.some(x=>x.id===r.id)?'記録を編集':'観戦記録を追加'}</h3><button class="btn sm sec" id="fx">×</button></div>
   <label>試合</label><select id="f-game">${GAMES.map(g=>`<option value="${g.d}" ${g.d===r.game?'selected':''}>${fmtD(g.d)} ${g.t} vs ${g.o}</option>`).join('')}</select>
   <div class="g2"><div><label>セクション</label><select id="f-sec"><option value="">選択</option>${secOpts.map(n=>`<option ${n===r.sec?'selected':''}>${n}</option>`).join('')}</select></div>
-  <div><label>席種（自動）</label><input id="f-cat" disabled></div></div>
-  <div class="g2"><div><label>列</label><input id="f-row" placeholder="例：南6" value="${esc(r.row)}"></div><div><label>番号（複数はカンマ）</label><input id="f-seats" placeholder="例：46,47,48" value="${esc(r.seats)}"></div></div>
-  <div class="g2"><div><label>人数</label><input id="f-people" type="number" min="1" value="${r.people}"></div><div><label>券種</label><select id="f-ttype">${TICKET_TYPES.map(t=>`<option ${t===r.ttype?'selected':''}>${t}</option>`).join('')}</select></div></div>
-  <label>価格の区分 <span id="f-pnote" class="sub"></span></label><select id="f-ptype">${PRICE_TYPES.map(t=>`<option ${t===r.ptype?'selected':''}>${t}</option>`).join('')}</select>
+  <div><label>人数</label><select id="f-people">${Array.from({length:10},(_,i)=>`<option ${i+1==r.people?'selected':''}>${i+1}</option>`).join('')}</select></div></div>
+  <label>席種（セクションから自動）</label><div id="f-cat" class="catbox">—</div>
+  <label>列</label><div class="prefrow"><span id="f-pref"></span><select id="f-rowsel"></select><input id="f-row" placeholder="例：2" value="${esc(r.row)}"></div>
+  <label>番号 <span class="sub" id="f-seatnote"></span></label><div class="chips" id="f-chips"></div><input id="f-seats" placeholder="例：46,47,48" value="${esc(r.seats)}">
+  <div class="g2"><div><label>券種</label><select id="f-ttype">${TICKET_TYPES.map(t=>`<option ${t===r.ttype?'selected':''}>${t}</option>`).join('')}</select></div>
+  <div><label>価格の区分</label><select id="f-ptype">${PRICE_TYPES.map(t=>`<option value="${t}" ${t===r.ptype?'selected':''}>${t.replace('フレックス・','')}</option>`).join('')}</select></div></div>
+  <div class="sub" id="f-pnote"></div>
   <div class="g2"><div><label>1枚あたり <span class="sub" id="f-hint"></span></label><input id="f-unit" type="number" inputmode="numeric" value="${esc(r.unit)}"></div><div><label>チケット代（合計）</label><input id="f-price" type="number" inputmode="numeric" value="${esc(r.price)}"></div></div>
   <div class="g2"><div><label>システム利用料（1枚${FEE_PER}円）</label><input id="f-fee" type="number" inputmode="numeric" value="${esc(r.fee)}"></div><div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;margin:8px 0 0;color:var(--tx);font-size:14px"><input type="checkbox" id="f-est" style="width:auto" ${r.est?'checked':''}>仮の金額</label></div></div>
   <div class="g2"><div><label>クーポン割引（円）</label><input id="f-coupon" type="number" inputmode="numeric" placeholder="0" value="${esc(r.coupon)}"></div><div><label>クーポンの内容</label><input id="f-cnote" placeholder="例：誕生月クーポン" value="${esc(r.cnote)}"></div></div>
@@ -335,11 +365,11 @@ function openForm(id,pre={},isDraft=false){
   <div class="g2"><div><label>購入日</label><input id="f-bought" type="date" value="${esc(r.bought)}"></div><div><label>試合結果</label><select id="f-result"><option value="">—</option><option value="W" ${r.result==='W'?'selected':''}>勝ち</option><option value="L" ${r.result==='L'?'selected':''}>負け</option></select></div></div>
   <label>席の位置</label><div class="row"><span class="sub" id="f-pinlbl">${r.pin?'地図で指定済み':'自動（列と番号から推定）'}</span><button class="btn sm sec" id="f-pick">地図で選ぶ</button></div>
   <label>メモ</label><textarea id="f-memo" rows="2">${esc(r.memo)}</textarea>
-  <button class="btn" id="f-save">保存</button>
-  ${recs.some(x=>x.id===r.id)?'<button class="btn sec" id="f-del">この記録を削除</button>':''}`;
+  <div class="dlg-foot"><button class="btn" id="f-save">保存</button>
+  ${recs.some(x=>x.id===r.id)?'<button class="btn sec" id="f-del">この記録を削除</button>':''}</div>`;
   const $=i=>document.getElementById(i);
   let ptTouched=!!base;
-  const pnote=()=>{const g=gameType($('f-game').value);$('f-pnote').textContent=g.conf?'（この試合は確定済み）':'（曜日からの推定：'+shortT(g.t)+'）'};pnote();
+  const pnote=()=>{const g=gameType($('f-game').value);$('f-pnote').textContent=g.conf?'価格の区分：この試合は確定済み':'価格の区分：曜日からの推定は'+shortT(g.t)};pnote();
   $('f-ptype').onchange=()=>{ptTouched=true};
   $('f-game').onchange=()=>{if(!ptTouched)$('f-ptype').value=gameType($('f-game').value).t;pnote()};
   let unitTouched=!!(r.unit&&!r.est);
@@ -350,16 +380,36 @@ function openForm(id,pre={},isDraft=false){
   const syncTotal=()=>{const u=+$('f-unit').value,n=Math.max(1,+$('f-people').value||1);if(u)$('f-price').value=u*n};
   const applyGuess=()=>{const g=guess();$('f-hint').textContent=g?'目安 '+g.toLocaleString()+'円':'';
     if(!unitTouched&&g){$('f-unit').value=g;$('f-est').checked=true;syncTotal()}};
-  const upd=()=>{const s=SEC[$('f-sec').value];$('f-cat').value=s?mainCat(s):'';applyGuess()};upd();
-  $('f-sec').onchange=upd;$('f-ttype').onchange=applyGuess;
+  /* 列と番号 */
+  const curPref=()=>{const s=SEC[$('f-sec').value];return s?prefixOf(s):''};
+  const rowVal=()=>{const o=$('f-rowsel');return o.style.display!=='none'&&o.value?curPref()+o.value:$('f-row').value.trim()};
+  let picked=new Set(String(r.seats||'').split(/[,、\s]+/).map(x=>parseInt(x,10)).filter(x=>!isNaN(x)));
+  const renderSeats=()=>{const n=$('f-sec').value;const lab=rowVal();const list=n&&lab?seatNumbers(n,lab):[];const box=$('f-chips');
+    if(list.length){box.style.display='';$('f-seats').style.display='none';
+      box.innerHTML=list.map(k=>`<button type="button" class="${picked.has(k)?'on':''}" data-k="${k}">${k}</button>`).join('');
+      $('f-seatnote').textContent='（タップで選択・複数可）';
+      box.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;picked.has(k)?picked.delete(k):picked.add(k);b.classList.toggle('on');
+        $('f-seats').value=[...picked].sort((a,b)=>a-b).join(',');if(picked.size){$('f-people').value=Math.min(10,picked.size)}recalc()})}
+    else{box.style.display='none';$('f-seats').style.display='';$('f-seatnote').textContent=n&&lab?'（この席は番号を手入力）':''}};
+  const renderRows=()=>{const n=$('f-sec').value;const p=curPref();$('f-pref').textContent=p;const opts=n?rowOptions(n):[];const sel=$('f-rowsel');
+    const curLab=String(r.row||'').replace(/^[北南東西]/,'');
+    if(opts.length){sel.style.display='';$('f-row').style.display='none';
+      sel.innerHTML='<option value="">選択</option>'+opts.map(l=>`<option value="${l}" ${l===curLab&&n===r.sec?'selected':''}>${l}列</option>`).join('')}
+    else{sel.style.display='none';$('f-row').style.display=''}
+    renderSeats()};
+  const upd=()=>{const s=SEC[$('f-sec').value];$('f-cat').textContent=s?mainCat(s):'—';picked=new Set();$('f-seats').value='';renderRows();applyGuess();recalc()};
+  $('f-cat').textContent=SEC[r.sec]?mainCat(SEC[r.sec]):'—';renderRows();applyGuess();
+  $('f-rowsel').onchange=()=>{picked=new Set();$('f-seats').value='';renderSeats()};
+  $('f-sec').onchange=upd;$('f-ttype').onchange=()=>{applyGuess();recalc()};
   $('f-unit').oninput=()=>{unitTouched=true;$('f-est').checked=false;syncTotal()};
-  $('f-people').oninput=()=>{syncTotal();syncFee()};syncFee();
+  $('f-people').onchange=()=>recalc();syncFee();
   $('f-fee').oninput=()=>{feeTouched=true};
   $('f-price').oninput=()=>{const n=Math.max(1,+$('f-people').value||1),p=+$('f-price').value;if(p){$('f-unit').value=Math.round(p/n);unitTouched=true;$('f-est').checked=false}};
-  const collect=()=>({id:r.id,game:$('f-game').value,sec:$('f-sec').value,row:$('f-row').value.trim(),seats:$('f-seats').value.trim(),people:Math.max(1,+$('f-people').value||1),
+  const collect=()=>({id:r.id,game:$('f-game').value,sec:$('f-sec').value,row:rowVal(),seats:$('f-seats').value.trim(),people:Math.max(1,+$('f-people').value||1),
     ttype:$('f-ttype').value,ptype:$('f-ptype').value,unit:$('f-unit').value,est:$('f-est').checked,price:$('f-price').value,coupon:$('f-coupon').value,cnote:$('f-cnote').value.trim(),fee:$('f-fee').value,bought:$('f-bought').value,pin:r.pin,memo:$('f-memo').value,result:$('f-result').value});
   const showSum=()=>{const d=collect();$('f-sum').innerHTML='支払い合計：<b>'+yen(total(d))+'</b>（チケット代＋利用料'+(+d.coupon?'−クーポン':'')+'）'};
-  dlg.querySelectorAll('input,select').forEach(x=>x.addEventListener('input',showSum));showSum();
+  function recalc(){syncTotal();syncFee();showSum()}
+  dlg.querySelectorAll('input,select').forEach(x=>{x.addEventListener('input',()=>setTimeout(showSum));x.addEventListener('change',()=>setTimeout(showSum))});showSum();
   $('fx').onclick=()=>dlg.close();
   $('f-pick').onclick=()=>{const d=collect();if(!d.sec){alert('先にセクションを選んでください');return}startPick(d)};
   $('f-save').onclick=()=>{const d=collect();if(!d.sec){alert('セクションを選んでください');return}
