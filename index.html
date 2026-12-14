@@ -193,11 +193,11 @@ const levelOf=s=>/^\d{3}$/.test(s.n)?s.n[0]:(/SUITE/i.test(s.n)?'4':'0');
 const LVS={'1':{band:'#cfd8cc',dy:.7,name:'100'},'3':{band:'#c4cadb',dy:1.3,name:'300'},'4':{band:'#cfc4dc',dy:1.5,name:'SB'},'5':{band:'#e2d2b8',dy:2,name:'500'},'7':{band:'#c9c9c9',dy:2.6,name:'700'},'0':{band:null,dy:.5}};
 const defs=el('defs',{},svg);svg.insertBefore(defs,svg.firstChild);
 const gLv={};
-for(const k of ['0','1','3','4','5','7']){const f=el('filter',{id:'sh'+k,x:'-10%',y:'-10%',width:'120%',height:'130%'},defs);
-  el('feDropShadow',{dx:0,dy:LVS[k].dy,stdDeviation:LVS[k].dy*.7,'flood-color':'#000','flood-opacity':.35},f);
-  gLv[k]=el('g',{filter:`url(#sh${k})`},gSec)}
+/* ぼかし（フィルター）はスマホで重いので使わず、ずらした影の形を1枚敷くだけにする */
+for(const k of ['0','1','3','4','5','7'])gLv[k]=el('g',{},gSec);
 for(const k of ['7','5','4','3','1'])for(const s of ARENA.s)if(levelOf(s)===k)
   el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:LVS[k].band,stroke:LVS[k].band,'stroke-width':k==='4'?5:10,'stroke-linejoin':'round'},gBand);
+for(const s of ARENA.s){const d=LVS[levelOf(s)].dy;el('polygon',{points:s.p.map(p=>p[0]+','+(p[1]+d)).join(' '),fill:'rgba(0,0,0,.22)'},gBand)}
 for(const s of ARENA.s){
   const [,,col]=catOf(s);
   const pg=el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:col,stroke:'#fff','stroke-width':.6,'data-sec':s.n},gLv[levelOf(s)]);
@@ -682,7 +682,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='座席マップを立体的にしました（階ごとに下地の帯と影を付け、外側の階ほど高く見えるように）';
+const APP_NOTE='座席マップの影の付け方を軽くして、動きが重くならないようにしました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
