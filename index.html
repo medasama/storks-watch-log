@@ -598,6 +598,13 @@ function go(v){if(v==='map'&&matchMedia('(min-width:900px)').matches&&!picking){
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
+/* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
+const APP_NOTE='更新したときに、変わった内容をここに一言出すようにしました';
+(()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
+  if(last===null||last===APP_NOTE)return;
+  const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
+  d.style.cssText='position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:9999;background:#0b2a1a;color:#fff;padding:12px 14px;border-radius:14px;font-size:14px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+  d.onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>d.remove(),12000)})();
 legend();refresh();requestAnimationFrame(fit);addEventListener('resize',()=>{fit()});Sync.run();if(matchMedia('(min-width:900px)').matches)go('games');
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   /* 更新の自動反映：アプリを開くたびに新しい版を確認し、あれば読み込み直す（入力中はお知らせだけ出す） */
