@@ -423,7 +423,10 @@ function openForm(id,pre={},isDraft=false){
   if(!r.ptype)r.ptype=gameType(r.game).t;
   const secOpts=ARENA.s.map(s=>s.n).sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
   document.getElementById('dlgBody').innerHTML=`<div class="row"><h3 style="margin:0">${base||isDraft&&recs.some(x=>x.id===r.id)?'記録を編集':'観戦記録を追加'}</h3><button class="btn sm sec" id="fx">×</button></div>
-  <label>試合</label><select id="f-game">${GAMES.map(g=>`<option value="${g.d}" ${g.d===r.game?'selected':''}>${fmtD(g.d)} ${g.t} vs ${g.o}</option>`).join('')}</select>
+  <div class="card" style="margin:10px 0 4px;padding:10px;background:#f4f5f3"><div class="sub" style="margin-bottom:6px">チケット画面のスクショから読み取る（席・券種）</div>
+   <div class="row" style="gap:6px"><button type="button" class="btn sm sec" style="flex:1" id="f-paste">📋 貼り付け</button><label class="btn sm sec" style="flex:1;text-align:center;margin:0;cursor:pointer">🖼 写真から選ぶ<input type="file" id="f-img" accept="image/*" multiple style="display:none"></label></div>
+   <div class="sub" id="f-ocr" style="margin-top:6px"></div></div>
+  <label>試合 <a href="#" id="f-gamelink" class="sub" style="float:right">この試合の設定（区分など）›</a></label><select id="f-game">${GAMES.map(g=>`<option value="${g.d}" ${g.d===r.game?'selected':''}>${fmtD(g.d)} ${g.t} vs ${g.o}</option>`).join('')}</select>
   <div class="g2"><div><label>セクション</label><select id="f-sec"><option value="">選択</option>${secOpts.map(n=>`<option ${n===r.sec?'selected':''}>${n}</option>`).join('')}</select></div>
   <div><label>人数</label><select id="f-people">${Array.from({length:10},(_,i)=>`<option ${i+1==r.people?'selected':''}>${i+1}</option>`).join('')}</select></div></div>
   <label>席種（セクションから自動）</label><div id="f-cat" class="catbox">—</div>
@@ -513,6 +516,38 @@ function openForm(id,pre={},isDraft=false){
   function recalc(){if(split())renderItems();else syncTotal();syncFee();showSum()}
   dlg.querySelectorAll('input,select').forEach(x=>{x.addEventListener('input',()=>setTimeout(showSum));x.addEventListener('change',()=>setTimeout(showSum))});showSum();
   $('fx').onclick=()=>dlg.close();
+  $('f-gamelink').onclick=e=>{e.preventDefault();openGame($('f-game').value)};
+  /* スクショからの読み取り（端末の中で処理。画像は外に送らない） */
+  const ocrMsg=s=>{$('f-ocr').innerHTML=s};
+  const applyOcr=res=>{
+    if(res.sec&&SEC[res.sec]){if($('f-sec').value!==res.sec){$('f-sec').value=res.sec;upd()}}
+    if(res.row){const L=res.row.replace(/^[北南東西]/,'');const sel=$('f-rowsel');const opts=rowOptions($('f-sec').value);
+      if(sel.style.display!=='none'&&opts.includes(L)){if(sel.value!==L){sel.value=L;picked=new Set();$('f-seats').value=''}$('f-row').style.display='none';renderSeats()}
+      else{if(sel.style.display!=='none')sel.value='__m';$('f-row').style.display='';$('f-row').value=res.row;renderSeats()}}
+    if(res.seat){const k=+res.seat;picked.add(k);const cur=new Set(String($('f-seats').value).split(/[,、，.．・\s]+/).filter(Boolean));cur.add(String(k));
+      $('f-seats').value=[...cur].sort((a,b)=>a-b).join(',');$('f-people').value=Math.min(10,cur.size);renderSeats()}
+    if(res.tt&&TICKET_TYPES.includes(res.tt)){$('f-ttype').value=res.tt;applyGuess()}
+    recalc()};
+  const parseOcr=txt=>{const ls=txt.split('\n').map(l=>l.replace(/\s+/g,'')).filter(Boolean);const res={};
+    for(const l of ls){const m=l.match(/(\d{3})セクショ/);if(m)res.sec=m[1];const s=l.match(/SUITEBOX(\d+)/i);if(s&&!res.sec)res.sec='SUITE BOX '+s[1]}
+    let ri=ls.findIndex(l=>/^[北南東西][A-GＡ-Ｇ0-9０-９]{1,2}$/.test(l));
+    if(ri>=0){res.row=ls[ri].replace(/[Ａ-Ｇ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));const n=ls.slice(ri+1).find(l=>/^\d{1,3}$/.test(l));if(n)res.seat=n}
+    for(const l of ls){if(/FC大人/.test(l))res.tt='FC大人';else if(/FC(こども|子ども|小人)/.test(l))res.tt='FCこども';else if(/一般大人/.test(l))res.tt='一般大人';else if(/一般(こども|子ども|小人)/.test(l))res.tt='一般こども'}
+    return res};
+  let tworker=null;
+  const loadT=()=>new Promise((ok,ng)=>{if(window.Tesseract)return ok();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>ng(new Error('読み取りの仕組みを読み込めませんでした（通信を確認してください）'));document.head.appendChild(sc)});
+  const runOcr=async blobs=>{try{ocrMsg('読み取り中…（初回は準備に少し時間がかかります）');await loadT();
+      if(!tworker){tworker=await Tesseract.createWorker('jpn');await tworker.setParameters({tessedit_pageseg_mode:'11'})}
+      const got=[];for(const b of blobs){const r2=await tworker.recognize(b);const res=parseOcr(r2.data.text);applyOcr(res);got.push(res)}
+      await tworker.terminate();tworker=null;
+      const f=got.map(x=>[x.sec&&x.sec+'セクション',x.row&&x.row+'列',x.seat&&x.seat+'番',x.tt].filter(Boolean).join(' ')||'読み取れませんでした');
+      ocrMsg('読み取り：'+f.map(esc).join(' ／ ')+'<br><b>合っているか確かめてから保存してください。</b>試合と金額は手で入れてください')}
+    catch(e){ocrMsg('読み取れませんでした：'+esc(e.message||String(e)))}};
+  $('f-img').onchange=e=>{const fs=[...e.target.files];if(fs.length)runOcr(fs);e.target.value=''};
+  $('f-paste').onclick=async()=>{try{if(!navigator.clipboard||!navigator.clipboard.read)throw new Error('この端末では貼り付けが使えません。「写真から選ぶ」を使ってください');
+      const items=await navigator.clipboard.read();const bl=[];for(const it of items){const ty=it.types.find(x=>x.startsWith('image/'));if(ty)bl.push(await it.getType(ty))}
+      if(!bl.length)throw new Error('コピーされた画像がありません。スクショを「コピー」してから押してください');runOcr(bl)}
+    catch(e){ocrMsg(esc(e.message||String(e)))}};
   if(split())renderItems();
   $('f-pick').onclick=()=>{const d=collect();if(!d.sec){alert('先にセクションを選んでください');return}startPick(d)};
   $('f-save').onclick=()=>{const d=collect();if(!d.sec){alert('セクションを選んでください');return}
@@ -533,7 +568,7 @@ function renderGames(){const v=document.getElementById('v-games');
    ${need.map(g=>`<div class="row" style="margin-top:6px;cursor:pointer" onclick="openGame('${g.d}')"><span>${fmtD(g.d)} vs ${esc(g.o)}</span><span class="sub">区分を入れる ›</span></div>`).join('')}
    <a class="btn sec" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="${TICKET_LIST}" target="_blank" rel="noopener">チケットサイトの試合一覧を開く</a></div>`:'')+
   list.map(g=>{const rs=recs.filter(r=>r.game===g.d);const gt=gameType(g.d);const st=gameStatus(g.d);
-   return `<div class="card" style="border-left:6px solid ${ST[st].c};cursor:pointer" onclick="openGame('${g.d}')"><div class="row"><div><div class="big">${fmtD(g.d)} <span style="font-size:14px;font-weight:400">${g.t}</span></div><div>vs ${esc(g.o)}</div></div>
+   return `<div class="card" style="border-left:6px solid ${ST[st].c};cursor:pointer" onclick="${rs.length===1?`openForm('${rs[0].id}')`:`openGame('${g.d}')`}"><div class="row"><div><div class="big">${fmtD(g.d)} <span style="font-size:14px;font-weight:400">${g.t}</span></div><div>vs ${esc(g.o)}</div></div>
    <div style="text-align:right">${stTag(st)}${noSeat(g.d)?'<br>'+NOSEAT_TAG:''}<div class="sub" style="margin-top:4px">${gt.conf?'':'推定：'}${shortT(gt.t)}</div>${needType(g)?'<div style="margin-top:4px"><span class="tag" style="background:#d1203a;color:#fff">🔔 区分を確認</span></div>':''}</div></div>
    <div class="sub" style="margin-top:6px">${g.fc&&g.fc>=today?`<b style="color:var(--tx);font-size:14px">LIGHT先行 ${fmtD(g.fc)} 12:00〜</b>`:`LIGHT先行 ${g.fc?fmtD(g.fc):'—'} 12:00〜`} ・ 一般 ${g.gen?fmtD(g.gen):'—'} 12:00〜</div>
    ${rs.map(r=>`<div class="sub">🎫 ${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番 ・ ${r.people}人 ・ ${hasPrice(r)?yen(total(r)):'—'}${r.est?'（仮）':''}</div>`).join('')}</div>`}).join('')}
@@ -569,7 +604,7 @@ function openGame(d){const g=gameBy(d);if(!g)return;
 /* ---------- 記録一覧 ---------- */
 function renderRecs(){const v=document.getElementById('v-recs');const rs=recs.slice().sort((a,b)=>b.game.localeCompare(a.game));
   v.innerHTML=rs.length?rs.map(r=>{const g=gameBy(r.game)||{};const s=SEC[r.sec];
-   return `<div class="card"><div class="row"><div><b>${fmtD(r.game)} vs ${esc(g.o||'')}</b><div class="sub">${s?esc(mainCat(s)):''}</div></div><div class="big" style="font-size:16px">${hasPrice(r)?yen(total(r)):'—'}${r.est?'<div class="sub" style="font-weight:400;text-align:right">仮</div>':''}</div></div>
+   return `<div class="card" style="cursor:pointer" onclick="if(!event.target.closest('button'))openForm('${r.id}')"><div class="row"><div><b>${fmtD(r.game)} vs ${esc(g.o||'')}</b><div class="sub">${s?esc(mainCat(s)):''}</div></div><div class="big" style="font-size:16px">${hasPrice(r)?yen(total(r)):'—'}${r.est?'<div class="sub" style="font-weight:400;text-align:right">仮</div>':''}</div></div>
    <div style="margin-top:6px;font-size:14px">${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番</div>
    <div style="margin-top:4px">${stTag(recStatus(r))}<span class="tag">${r.people}人</span><span class="tag">${esc(r.ttype)}</span><span class="tag">${esc(r.ptype)}</span>${r.result?`<span class="tag ${r.result==='W'?'w':'p'}">${r.result==='W'?'勝ち':'負け'}</span>`:''}<span class="tag">📍${(LV[(recPositions(r)[0]||{}).lv]||'').replace(/（.*）/,'')}</span></div>
    ${+r.coupon?`<div class="sub" style="margin-top:4px">🎟 クーポン −${yen(r.coupon)}${r.cnote?'（'+esc(r.cnote)+'）':''}</div>`:''}
@@ -663,7 +698,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='列の端の席（通路側）を★で表示。列の選択に「その他（手入力）」を追加しました';
+const APP_NOTE='入力画面に、チケット画面のスクショから席・券種を読み取るボタンを追加。記録のある試合や観戦記録は、押すとすぐ編集画面が開きます';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
