@@ -268,6 +268,8 @@ function seatPosWest(n,s,b,label,num){
   return {x:best.x,y:best.y,lv:(b.ok&&VERIFIED.has(n))?'seat':'approx'}}
 /* コーナー（斜めの列）：コートからの距離順に列を並べ、帯の手前側の端から番号を数える推定 */
 const COURT_CX=court.x+court.w/2;
+/* コーナーで実際の席と照らし合わせて決めた、最前列の列番号（315：南18列が314側の端で後ろから3列目） */
+const CORNER_OFF={'315':9};
 function cornerRows(s){if(s._cr)return s._cr;
   const isD=a=>Math.abs(Math.sin(a))>0.2&&Math.abs(Math.cos(a))>0.2;
   const rs=s.r.filter(r=>isD(r[2])).map(r=>({r,c:Math.abs(-Math.sin(r[2])*(r[0]-COURT_CX)+Math.cos(r[2])*(r[1]-CENTER_Y))})).sort((p,q)=>p.c-q.c);
@@ -276,7 +278,7 @@ function cornerRows(s){if(s._cr)return s._cr;
 function seatPosCorner(n,s,label,num){
   const L=String(label||'').replace(/[北南東西\s列]/g,'').toUpperCase();if(!L||n.length!==3)return null;
   let k=null;if(n[0]==='1'){if(/^[A-G]$/.test(L))k='ABCDEFG'.indexOf(L);else if(/^\d+$/.test(L))k=6+ +L}
-  else if(n[0]==='3'&&/^\d+$/.test(L))k=+L-8;else if(/[57]/.test(n[0])&&/^\d+$/.test(L))k=+L-1;
+  else if(n[0]==='3'&&/^\d+$/.test(L))k=+L-(CORNER_OFF[n]||8);else if(/[57]/.test(n[0])&&/^\d+$/.test(L))k=+L-1;
   const g=cornerRows(s);if(k==null||k<0||!g[k])return null;
   const a=g[k].rows[0][2],ca=Math.cos(a),sa=Math.sin(a);
   const pts=g[k].rows.flatMap(seatList).map(p=>({...p,t:p.x*ca+p.y*sa})).sort((p,q)=>p.t-q.t);
@@ -551,7 +553,17 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 legend();refresh();requestAnimationFrame(fit);addEventListener('resize',()=>{fit()});Sync.run();if(matchMedia('(min-width:900px)').matches)go('games');
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  /* 更新の自動反映：アプリを開くたびに新しい版を確認し、あれば読み込み直す（入力中はお知らせだけ出す） */
+  const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
+    setInterval(()=>reg.update().catch(()=>{}),30*60*1000)}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtrl||reloaded)return;reloaded=true;
+    if(document.getElementById('dlg').open){const d=document.createElement('div');d.textContent='新しい版があります（タップで更新）';
+      d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:9999;background:#0b2a1a;color:#fff;padding:10px 14px;border-radius:999px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+      d.onclick=()=>location.reload();document.body.appendChild(d)}else location.reload()})
+}
 </script>
 </body>
 </html>
