@@ -352,10 +352,11 @@ function renderMarks(){
   for(const n in bySec){const s=SEC[n];if(!s)continue;
     const col=ST[bySec[n].some(r=>recStatus(r)==='got')?'got':'done'].c;
     el('polygon',{points:s.p.map(p=>p.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':2,'pointer-events':'none'},gMark);
-    const c=el('circle',{class:'badge',cx:s.cx,cy:s.cy-9,r:4.2,fill:col,stroke:'#fff','stroke-width':.8,'data-sec':n},gMark);
+    const c=el('circle',{class:'badge',cx:s.cx,cy:s.cy-9,r:4.2,fill:col,stroke:'#fff','stroke-width':.8,'data-sec':n,...(bySec[n].length===1?{'data-rec':bySec[n][0].id}:{})},gMark);
     const t=el('text',{class:'badge',x:s.cx,y:s.cy-9,'text-anchor':'middle','dominant-baseline':'central','font-size':5,fill:'#fff','font-weight':700,'pointer-events':'none'},gMark);t.textContent=bySec[n].length;
   }
   recs.forEach(r=>{const col=ST[recStatus(r)].c;for(const p of recPositions(r)){
+    if(p.lv!=='sec')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:4.5,fill:'transparent','data-rec':r.id},gMark);
     if(p.lv==='approx')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:1.7,fill:col,'fill-opacity':.75,stroke:'#fff','stroke-width':.6,'stroke-dasharray':'1 .7','data-rec':r.id},gMark);
     else if(p.lv==='seat'||p.lv==='pin')el('circle',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),r:1.7,fill:col,stroke:'#fff','stroke-width':.7,'data-rec':r.id},gMark);
     else if(p.lv==='row')el('ellipse',{cx:p.x.toFixed(1),cy:p.y.toFixed(1),rx:7,ry:2.4,fill:col,'fill-opacity':.6,stroke:'#fff','stroke-width':.6,'data-rec':r.id},gMark);
@@ -376,7 +377,24 @@ function showSection(n){const s=SEC[n];const rs=recs.filter(r=>r.sec===n).sort((
   ${rs.length?`<div style="margin-top:8px">${rs.map(recLine).join('')}</div>`:'<div class="sub" style="margin-top:8px">まだ観戦記録はありません</div>'}
   <button class="btn" onclick="openForm(null,{sec:'${n}'})">このセクションで記録を追加</button>`;
   sheet.classList.add('on')}
-function showRec(id){const r=recs.find(x=>x.id===id);if(r)showSection(r.sec)}
+function showRec(id){const r=recs.find(x=>x.id===id);if(!r)return;const g=gameBy(r.game)||{};const s=SEC[r.sec]||{};const st=recStatus(r);const col=ST[st].c;
+  const ppl=+r.people||0;const tot=total(r);const per=hasPrice(r)&&ppl?Math.round(tot/ppl):null;const others=recs.filter(x=>x.sec===r.sec&&x.id!==r.id).length;
+  sheet.innerHTML=`<div style="margin:-14px -14px 0;padding:14px 14px 12px;border-radius:14px 14px 0 0;background:#0b2a1a;color:#fff;border-top:6px solid ${col}">
+   <div class="row"><div><span class="tag" style="background:${col};color:#fff;margin:0">${ST[st].l}</span></div><button class="btn sm sec" onclick="hideSheet()">×</button></div>
+   <div style="font-size:24px;font-weight:800;margin-top:6px">${fmtD(r.game)} <span style="font-size:15px;font-weight:400">${esc(g.t||'')}</span></div>
+   <div style="font-size:16px;margin-top:2px">神戸 vs ${esc(g.o||'')}${r.result?`　<b>${r.result==='W'?'勝ち':'負け'}</b>`:''}</div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:12px;text-align:center">
+   <div style="background:#f4f5f3;border-radius:10px;padding:8px 4px"><div class="sub">セクション</div><b style="font-size:18px">${esc(r.sec)}</b></div>
+   <div style="background:#f4f5f3;border-radius:10px;padding:8px 4px"><div class="sub">列</div><b style="font-size:18px">${esc(r.row)||'—'}</b></div>
+   <div style="background:#f4f5f3;border-radius:10px;padding:8px 4px"><div class="sub">番号</div><b style="font-size:18px">${esc(r.seats)||'—'}</b></div></div>
+  <div class="sub" style="margin-top:8px">${esc(mainCat(s))} ・ ${esc(s.a||'')}${s.g&&s.g.length?' ・ '+esc(s.g.join('/')):''}</div>
+  <div style="margin-top:10px;padding:10px 12px;border:2px dashed ${col};border-radius:12px">
+   <div class="row"><span class="sub">チケット代（${ppl}人・${esc(r.ttype)}）</span>${r.est?'<span class="tag">仮</span>':''}</div>
+   <div class="row" style="align-items:flex-end"><b style="font-size:26px">${hasPrice(r)?yen(tot):'未入力'}</b><span style="font-size:14px">${per!=null?'1枚あたり <b>'+yen(per)+'</b><div class="sub" style="text-align:right">手数料・クーポン込み</div>':''}</span></div>
+   ${+r.coupon?`<div class="sub">🎟 クーポン −${yen(r.coupon)}${r.cnote?'（'+esc(r.cnote)+'）':''}</div>`:''}</div>
+  ${r.memo?`<div class="sub" style="margin-top:8px">${esc(r.memo)}</div>`:''}
+  <div class="row" style="gap:6px;margin-top:10px"><button class="btn sec" style="flex:1" onclick="openForm('${r.id}')">編集</button><button class="btn sec" style="flex:1" onclick="showSection('${r.sec}')">${others?'このセクションの記録（他'+others+'件）':'このセクションを見る'}</button></div>`;
+  sheet.scrollTop=0;sheet.classList.add('on')}
 
 /* ---------- 位置ピン ---------- */
 let picking=null;
@@ -605,7 +623,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='試合の分け方を整理しました（行きたい・発売前／行きたい・未購入／購入済み）。試合の画面に「チケット購入済み」のチェックを追加';
+const APP_NOTE='座席マップの印を押すと、その日の試合・席・実際のチケット代が出るようにしました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
