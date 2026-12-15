@@ -689,8 +689,18 @@ function go(v){if(v==='map'&&matchMedia('(min-width:900px)').matches&&!picking){
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
+/* 席のない空白（前方＝大きな出入口、後方＝放送席など。Takの話をもとにした推定） */
+(function(){const gG=el('g',{'pointer-events':'none'},gSeat);
+  for(const s of ARENA.s){if(!/^[13]\d\d$/.test(s.n)||!s.r.length)continue;if(s.r.some(r=>Math.abs(Math.sin(r[2]))>.05))continue;
+    const ys=s.p.map(p=>p[1]),xs=s.p.map(p=>p[0]);const y0=Math.min(...ys),y1=Math.max(...ys),x0=Math.min(...xs)+1.2,x1=Math.max(...xs)-1.2;
+    const ry=s.r.map(r=>r[1]);const top=[y0+.9,Math.min(...ry)-2.2],bot=[Math.max(...ry)+2.2,y1-.9];
+    const north=s.cy>CENTER_Y;
+    for(const [a,b,isTop] of [[...top,true],[...bot,false]]){if(b-a<6)continue;
+      const front=north?isTop:!isTop;const label=front?'出入口':'放送席など';
+      el('rect',{x:x0,y:a,width:x1-x0,height:b-a,rx:1.2,fill:'rgba(255,255,255,.12)',stroke:'rgba(255,255,255,.55)','stroke-width':.35,'stroke-dasharray':'1.2 .9'},gG);
+      el('text',{x:(x0+x1)/2,y:(a+b)/2,'text-anchor':'middle','dominant-baseline':'central','font-size':Math.min(3.4,(b-a)*.45),'font-weight':700,fill:'rgba(255,255,255,.9)'},gG).textContent=(front?'🚪 ':'🎥 ')+label}}})();
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='下のタブで、選んでいないアイコンを灰色にして、今いる画面がわかりやすいようにしました';
+const APP_NOTE='座席マップの席のない空白に、出入口（前方）と放送席など（後方）を表示しました（推定）';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
