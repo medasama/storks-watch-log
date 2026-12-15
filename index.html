@@ -26,6 +26,7 @@ nav{display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom
 nav button{flex:1;border:0;background:none;padding:10px 0 8px;font-size:12px;color:var(--mut)}
 nav button.on{color:var(--g2);font-weight:700}
 nav button span{display:block;font-size:19px;line-height:1.1}
+nav button span{filter:grayscale(1);opacity:.6}nav button.on span{filter:none;opacity:1}
 .view{display:none;padding:12px}
 .view.on{display:block}
 #v-map{padding:0;height:100%;position:relative;background:#e9ebe6}
@@ -689,7 +690,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='ホーム画面から開いたときに、画面の一番下にできる隙間をなくす対策をもう一度入れました';
+const APP_NOTE='下のタブで、選んでいないアイコンを灰色にして、今いる画面がわかりやすいようにしました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
