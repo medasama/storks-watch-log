@@ -181,6 +181,7 @@ function mainCat(s){const c=(s.c||[]).filter(x=>!/車いす/.test(x));return c.j
 
 /* ---------- 地図 ---------- */
 const NS='http://www.w3.org/2000/svg';
+const WHEEL=new Set(['105','117']); /* 後方の2席ずつの列は車いす席（105で確認、117は向かい側で同じ形） */
 const svg=document.getElementById('map');
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
 const gBand=el('g',{'pointer-events':'none'},svg);
@@ -212,6 +213,7 @@ for(const s of ARENA.s){
   for(const [rx,ry,a,n] of s.r){
     const L=(n-1)*PITCH, ca=Math.cos(a), sa=Math.sin(a);
     for(let i=0;i<n;i++){const t2=-L/2+i*PITCH;const X=rx+t2*ca,Y=ry+t2*sa;
+      if(n<=2&&WHEEL.has(s.n)){const tx=el('text',{x:X.toFixed(1),y:Y.toFixed(1),'text-anchor':'middle','dominant-baseline':'central','font-size':2.6,fill:'#fff','data-sec':s.n},gSeat);tx.textContent='♿';continue}
       if(n>1&&(i===0||i===n-1)&&/^\d{3}$/.test(s.n)&&!touchesOther(s,X,Y,(i===0?-1:1)*ca,(i===0?-1:1)*sa))el('polygon',{points:starPts(X,Y,1.55),fill:'rgba(255,233,140,.95)','data-sec':s.n},gSeat);
       else el('circle',{cx:X.toFixed(1),cy:Y.toFixed(1),r:1.05,fill:'rgba(255,255,255,.55)','data-sec':s.n},gSeat)}
   }
@@ -689,18 +691,18 @@ function go(v){if(v==='map'&&matchMedia('(min-width:900px)').matches&&!picking){
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
-/* 席のない空白（前方＝大きな出入口、後方＝放送席など。Takの話をもとにした推定） */
+/* 席のない空白：前方は大きな出入口（推定）。後方は車いす席などの空間なので印なし */
 (function(){const gG=el('g',{'pointer-events':'none'},gSeat);
   for(const s of ARENA.s){if(!/^[13]\d\d$/.test(s.n)||!s.r.length)continue;if(s.r.some(r=>Math.abs(Math.sin(r[2]))>.05))continue;
     const ys=s.p.map(p=>p[1]),xs=s.p.map(p=>p[0]);const y0=Math.min(...ys),y1=Math.max(...ys),x0=Math.min(...xs)+1.2,x1=Math.max(...xs)-1.2;
     const ry=s.r.map(r=>r[1]);const top=[y0+.9,Math.min(...ry)-2.2],bot=[Math.max(...ry)+2.2,y1-.9];
     const north=s.cy>CENTER_Y;
     for(const [a,b,isTop] of [[...top,true],[...bot,false]]){if(b-a<6)continue;
-      const front=north?isTop:!isTop;const label=front?'出入口':'放送席など';
+      const front=north?isTop:!isTop;if(!front)continue; /* 後方の空白は車いす席などの空間。印は付けない */const label='出入口';
       el('rect',{x:x0,y:a,width:x1-x0,height:b-a,rx:1.2,fill:'rgba(255,255,255,.12)',stroke:'rgba(255,255,255,.55)','stroke-width':.35,'stroke-dasharray':'1.2 .9'},gG);
-      el('text',{x:(x0+x1)/2,y:(a+b)/2,'text-anchor':'middle','dominant-baseline':'central','font-size':Math.min(3.4,(b-a)*.45),'font-weight':700,fill:'rgba(255,255,255,.9)'},gG).textContent=(front?'🚪 ':'🎥 ')+label}}})();
+      el('text',{x:(x0+x1)/2,y:(a+b)/2,'text-anchor':'middle','dominant-baseline':'central','font-size':Math.min(3.4,(b-a)*.45),'font-weight':700,fill:'rgba(255,255,255,.9)'},gG).textContent='🚪 '+label}}})();
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='座席マップの席のない空白に、出入口（前方）と放送席など（後方）を表示しました（推定）';
+const APP_NOTE='105・117の後方の席を車いす席（♿）に、後方の空白は印なしの空間に直しました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
