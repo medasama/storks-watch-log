@@ -16,6 +16,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--tx);background:var(--bg)}
 body{display:flex;flex-direction:column;position:fixed;top:0;left:0;right:0;bottom:0;height:auto}
+/* iOS 26.1以降のホーム画面アプリ：見える高さ(100%/dvh)が画面の下端より短くなる不具合の回避。lvhは画面の下端まで届く */
+@media (display-mode:standalone){html{height:100lvh}body{bottom:auto;height:100lvh}}
 header{background:var(--g);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between}
 header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em}
 header small{opacity:.7;font-size:12px}
@@ -687,7 +689,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 let lastSide='games';
 function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='画面の一番下にできていた隙間をなくしました';
+const APP_NOTE='ホーム画面から開いたときに、画面の一番下にできる隙間をなくす対策をもう一度入れました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
