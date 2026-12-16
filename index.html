@@ -701,8 +701,12 @@ function refresh(){renderMarks();renderGames();renderRecs();renderStats()}
       const front=north?isTop:!isTop;if(!front)continue; /* 後方の空白は車いす席などの空間。印は付けない */const label='出入口';
       el('rect',{x:x0,y:a,width:x1-x0,height:b-a,rx:1.2,fill:'rgba(255,255,255,.12)',stroke:'rgba(255,255,255,.55)','stroke-width':.35,'stroke-dasharray':'1.2 .9'},gG);
       el('text',{x:(x0+x1)/2,y:(a+b)/2,'text-anchor':'middle','dominant-baseline':'central','font-size':Math.min(3.4,(b-a)*.45),'font-weight':700,fill:'rgba(255,255,255,.9)'},gG).textContent='🚪 '+label}}})();
+/* 方角（上が南、下が北） */
+for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-events':'none'},gLab);
+  el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
+  el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='105・117の後方の席を車いす席（♿）に、後方の空白は印なしの空間に直しました';
+const APP_NOTE='座席マップの上下に「南」「北」を入れました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
