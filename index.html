@@ -19,7 +19,7 @@ body{display:flex;flex-direction:column;position:fixed;top:0;left:0;right:0;bott
 /* iOS 26.1以降のホーム画面アプリ：見える高さ(100%/dvh)が画面の下端より短くなる不具合の回避。lvhは画面の下端まで届く */
 @media (display-mode:standalone){html{height:100lvh}body{bottom:auto;height:100lvh}
 /* ホーム画面アプリでは画面上部にぼかしがかかるため、見出しをその下まで下げる */
-header{padding-top:max(calc(env(safe-area-inset-top) + 46px),104px)}}
+body>header{padding-top:max(calc(env(safe-area-inset-top) + 46px),104px)}}
 header{background:var(--g);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between}
 header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em}
 header small{opacity:.7;font-size:12px}
@@ -708,7 +708,7 @@ for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-eve
   el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
   el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='試合タブの右上に公式のチケット情報へのリンクを追加。上の見出しがぼやけないよう少し下げました';
+const APP_NOTE='上の見出しが画面上部のぼかしにかからないよう、ホーム画面から開いたときは見出しを下げました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
