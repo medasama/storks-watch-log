@@ -17,7 +17,9 @@
 html,body{margin:0;height:100%;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--tx);background:var(--bg)}
 body{display:flex;flex-direction:column;position:fixed;top:0;left:0;right:0;bottom:0;height:auto}
 /* iOS 26.1以降のホーム画面アプリ：見える高さ(100%/dvh)が画面の下端より短くなる不具合の回避。lvhは画面の下端まで届く */
-@media (display-mode:standalone){html{height:100lvh}body{bottom:auto;height:100lvh}}
+@media (display-mode:standalone){html{height:100lvh}body{bottom:auto;height:100lvh}
+/* ホーム画面アプリでは画面上部にぼかしがかかるため、見出しをその下まで下げる */
+header{padding-top:max(calc(env(safe-area-inset-top) + 46px),104px)}}
 header{background:var(--g);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between}
 header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em}
 header small{opacity:.7;font-size:12px}
@@ -556,7 +558,7 @@ let gFilter='next';
 function renderGames(){const v=document.getElementById('v-games');
   const need=GAMES.filter(needType);const bd=document.getElementById('gBadge');if(bd){bd.textContent=need.length;bd.style.display=need.length?'block':'none'}
   const list=GAMES.filter(g=>gFilter==='all'||(gFilter==='next'?g.d>=today:g.d<today));
-  v.innerHTML=`<div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
+  v.innerHTML=`<div style="text-align:right;margin:-4px 2px 6px;font-size:12px"><a href="https://www.storks.jp/ticket/26-27season_glion_info" target="_blank" rel="noopener" style="color:var(--sub,#6b6f6a)">公式のチケット情報 ↗</a></div><div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
   `<div class="sub" style="margin:-2px 0 10px;display:flex;flex-wrap:wrap;gap:4px">${['done','miss','got','want','plan','none'].map(stTag).join('')}</div>`+
   (need.length?`<div class="card" style="background:#fff7ec;border-color:#f6d3a3"><b>🔔 発売開始・区分を確認</b><div class="sub">チケットサイトの試合一覧のバナー（TICKET CATEGORY）で確認して、試合を押して区分を選んでください</div>
    ${need.map(g=>`<div class="row" style="margin-top:6px;cursor:pointer" onclick="openGame('${g.d}')"><span>${fmtD(g.d)} vs ${esc(g.o)}</span><span class="sub">区分を入れる ›</span></div>`).join('')}
@@ -706,7 +708,7 @@ for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-eve
   el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
   el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='座席マップの上下に「南」「北」を入れました';
+const APP_NOTE='試合タブの右上に公式のチケット情報へのリンクを追加。上の見出しがぼやけないよう少し下げました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
