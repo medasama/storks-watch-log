@@ -666,9 +666,11 @@ const Sync=(()=>{
     busy=false;if(again){again=false;run()}
   }
   function schedule(){if(!on())return;clearTimeout(timer);timer=setTimeout(run,1200)}
+  let justRan=false;
   function openSettings(){
+    const banner=justRan&&on()?(cfg.err?`<div class="card" style="background:#fde8e8;border-color:#f3b5b5;margin:10px 0 0"><b>⚠ 同期できませんでした</b><div class="sub">${esc(cfg.err)}</div></div>`:`<div class="card" style="background:#e3f4ea;border-color:#9fd3b2;margin:10px 0 0"><b>✓ 同期できました</b><div class="sub">この端末の記録 ${recs.length}件 ・ ${new Date(cfg.last).toLocaleString('ja-JP')}</div></div>`):'';justRan=false;
     document.getElementById('dlgBody').innerHTML=`<div class="row"><h3 style="margin:0">同期・設定</h3><button class="btn sm sec" onclick="dlg.close()">×</button></div>
-    <p class="sub">PCとスマホで同じ合言葉を入れると、記録が同期されます。記録は合言葉で暗号化してから保存します。</p>
+    ${banner}<p class="sub">PCとスマホで同じ合言葉を入れると、記録が同期されます。記録は合言葉で暗号化してから保存します。</p>
     ${SB_URL?'':`<label>Supabase Project URL</label><input id="s-url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.url||'')}">
     <label>Publishable key（sb_publishable_… ／旧anon keyでも可）</label><input id="s-key" value="${esc(cfg.key||'')}">`}
     <label>合言葉（同期する端末で同じものを入力）</label><input id="s-pass" type="password" autocomplete="off" enterkeyhint="go" value="${esc(cfg.pass||'')}">
@@ -680,7 +682,7 @@ const Sync=(()=>{
     <div class="sub">同期中に消すと、ほかの端末からも消えます。</div>`;
     const $=i=>document.getElementById(i);
     $('s-pass').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('s-save').click()}};
-    $('s-save').onclick=()=>{$('s-save').disabled=true;$('s-save').textContent='同期しています…';document.activeElement&&document.activeElement.blur();if(!SB_URL){cfg.url=$('s-url').value.trim();cfg.key=$('s-key').value.trim()}cfg.pass=$('s-pass').value;cfg.err='';localStorage.setItem(CKEY,JSON.stringify(cfg));run().then(openSettings)};
+    $('s-save').onclick=()=>{$('s-save').disabled=true;$('s-save').textContent='同期しています…';document.activeElement&&document.activeElement.blur();if(!SB_URL){cfg.url=$('s-url').value.trim();cfg.key=$('s-key').value.trim()}cfg.pass=$('s-pass').value;cfg.err='';localStorage.setItem(CKEY,JSON.stringify(cfg));run().then(()=>{justRan=true;openSettings()})};
     $('s-off').onclick=()=>{cfg.pass='';localStorage.setItem(CKEY,JSON.stringify(cfg));dot('');openSettings()};
     $('s-clear').onclick=()=>{if(!confirm('記録をすべて消しますか？（元に戻せません）'))return;const now=Date.now();recs.forEach(r=>tomb[r.id]=now);recs=[];saveTomb();save();refresh();openSettings()};
     dlg.classList.add('top');if(!dlg.open)dlg.showModal()}
