@@ -81,6 +81,7 @@ td.n,th.n{text-align:right}
  nav{justify-content:center}nav button{flex:0 0 160px}
 }
 dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);max-height:calc(100dvh - 24px);margin:auto}
+dialog.top{margin:max(12px,env(safe-area-inset-top)) auto auto}
 dialog::backdrop{background:rgba(0,0,0,.4)}
 .dlg{padding:14px 14px 0;overflow:auto;max-height:calc(100dvh - 24px)}
 .dlg-foot{position:sticky;bottom:0;background:#fff;padding:8px 0 calc(12px + env(safe-area-inset-bottom));margin-top:10px;border-top:1px solid var(--line)}
@@ -670,7 +671,7 @@ const Sync=(()=>{
     <p class="sub">PCとスマホで同じ合言葉を入れると、記録が同期されます。記録は合言葉で暗号化してから保存します。</p>
     ${SB_URL?'':`<label>Supabase Project URL</label><input id="s-url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.url||'')}">
     <label>Publishable key（sb_publishable_… ／旧anon keyでも可）</label><input id="s-key" value="${esc(cfg.key||'')}">`}
-    <label>合言葉（同期する端末で同じものを入力）</label><input id="s-pass" type="password" autocomplete="off" value="${esc(cfg.pass||'')}">
+    <label>合言葉（同期する端末で同じものを入力）</label><input id="s-pass" type="password" autocomplete="off" enterkeyhint="go" value="${esc(cfg.pass||'')}">
     <div class="sub" style="margin-top:8px">${on()?(cfg.err?'⚠ '+esc(cfg.err):(cfg.last?'最終同期：'+new Date(cfg.last).toLocaleString('ja-JP'):'未同期')):'同期はオフ（この端末だけに保存）'}</div>
     <button class="btn" id="s-save">保存して同期</button>
     <button class="btn sec" id="s-off">同期をやめる（この端末の記録は残す）</button>
@@ -678,10 +679,12 @@ const Sync=(()=>{
     <button class="btn sec" id="s-clear" style="color:var(--red)">この端末の記録をすべて消す</button>
     <div class="sub">同期中に消すと、ほかの端末からも消えます。</div>`;
     const $=i=>document.getElementById(i);
-    $('s-save').onclick=()=>{if(!SB_URL){cfg.url=$('s-url').value.trim();cfg.key=$('s-key').value.trim()}cfg.pass=$('s-pass').value;cfg.err='';localStorage.setItem(CKEY,JSON.stringify(cfg));run().then(openSettings)};
+    $('s-pass').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('s-save').click()}};
+    $('s-save').onclick=()=>{$('s-save').disabled=true;$('s-save').textContent='同期しています…';document.activeElement&&document.activeElement.blur();if(!SB_URL){cfg.url=$('s-url').value.trim();cfg.key=$('s-key').value.trim()}cfg.pass=$('s-pass').value;cfg.err='';localStorage.setItem(CKEY,JSON.stringify(cfg));run().then(openSettings)};
     $('s-off').onclick=()=>{cfg.pass='';localStorage.setItem(CKEY,JSON.stringify(cfg));dot('');openSettings()};
     $('s-clear').onclick=()=>{if(!confirm('記録をすべて消しますか？（元に戻せません）'))return;const now=Date.now();recs.forEach(r=>tomb[r.id]=now);recs=[];saveTomb();save();refresh();openSettings()};
-    if(!dlg.open)dlg.showModal()}
+    dlg.classList.add('top');if(!dlg.open)dlg.showModal()}
+  dlg.addEventListener('close',()=>dlg.classList.remove('top'));
   return {run,schedule,openSettings,on}
 })();
 document.getElementById('syncTop').onclick=()=>Sync.openSettings();
