@@ -380,6 +380,17 @@ const noSeat=d=>d>=today&&!!(meta[d]&&meta[d].bought)&&!recs.some(r=>r.game===d)
 const NOSEAT_TAG='<span class="tag" style="background:#fff;color:#7b2cbf;border:1px solid #7b2cbf">席未入力</span>';
 const stTag=k=>`<span class="tag" style="background:${ST[k].c};color:#fff">${ST[k].l}</span>`;
 
+/* ---------- 次の観戦までの日数（試合・観戦記録の上部）：✖︎で閉じても、アプリを開き直すとまた出る ---------- */
+let nwClosed=false;
+function nextWatchHTML(){if(nwClosed)return '';
+  const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  const g=GAMES.find(g=>g.d>=now&&['got','want','plan'].includes(gameStatus(g.d)));
+  const x='<button onclick="event.stopPropagation();nwClosed=true;refresh()" aria-label="閉じる" style="position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;background:none;color:inherit;opacity:.8;font-size:18px">✖︎</button>';
+  if(!g)return `<div class="card" style="position:relative;padding-right:40px;background:#f3f5f2"><b>次の観戦予定はまだありません</b><div class="sub">試合タブで試合を押して「観戦予定」にチェックすると、ここに日数が出ます</div>${x}</div>`;
+  const n=Math.round((Date.parse(g.d)-Date.parse(now))/864e5);const st=gameStatus(g.d);
+  const head=n===0?'今日は観戦日':n===1?'次の観戦は明日':`次の観戦まで あと <span style="font-size:30px">${n}</span> 日`;
+  return `<div class="card" style="position:relative;padding-right:40px;background:var(--g);color:#fff;border-color:var(--g);cursor:pointer" onclick="openGame('${g.d}')"><div style="font-size:18px;font-weight:700;line-height:1.3">${head}</div><div style="margin-top:4px;font-size:15px">${fmtD(g.d)} ${g.t} vs ${esc(g.o)}</div><div style="margin-top:6px">${stTag(st)}</div>${x}</div>`}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')nwClosed=false;else refresh()});
 /* ---------- 印 ---------- */
 function renderMarks(){
   gMark.innerHTML='';
@@ -559,7 +570,7 @@ let gFilter='next';
 function renderGames(){const v=document.getElementById('v-games');
   const need=GAMES.filter(needType);const bd=document.getElementById('gBadge');if(bd){bd.textContent=need.length;bd.style.display=need.length?'block':'none'}
   const list=GAMES.filter(g=>gFilter==='all'||(gFilter==='next'?g.d>=today:g.d<today));
-  v.innerHTML=`<div style="text-align:right;margin:-4px 2px 6px;font-size:12px"><a href="https://www.storks.jp/ticket/26-27season_glion_info" target="_blank" rel="noopener" style="color:var(--sub,#6b6f6a)">公式のチケット情報 ↗</a></div><div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
+  v.innerHTML=nextWatchHTML()+`<div style="text-align:right;margin:-4px 2px 6px;font-size:12px"><a href="https://www.storks.jp/ticket/26-27season_glion_info" target="_blank" rel="noopener" style="color:var(--sub,#6b6f6a)">公式のチケット情報 ↗</a></div><div class="seg">${[['all','すべて'],['next','これから'],['past','終わった']].map(([k,l])=>`<button class="${gFilter===k?'on':''}" onclick="gFilter='${k}';renderGames()">${l}</button>`).join('')}</div>`+
   `<div class="sub" style="margin:-2px 0 10px;display:flex;flex-wrap:wrap;gap:4px">${['done','miss','got','want','plan','none'].map(stTag).join('')}</div>`+
   (need.length?`<div class="card" style="background:#fff7ec;border-color:#f6d3a3"><b>🔔 発売開始・区分を確認</b><div class="sub">チケットサイトの試合一覧のバナー（TICKET CATEGORY）で確認して、試合を押して区分を選んでください</div>
    ${need.map(g=>`<div class="row" style="margin-top:6px;cursor:pointer" onclick="openGame('${g.d}')"><span>${fmtD(g.d)} vs ${esc(g.o)}</span><span class="sub">区分を入れる ›</span></div>`).join('')}
@@ -600,7 +611,7 @@ function openGame(d){const g=gameBy(d);if(!g)return;
 
 /* ---------- 記録一覧 ---------- */
 function renderRecs(){const v=document.getElementById('v-recs');const rs=recs.slice().sort((a,b)=>b.game.localeCompare(a.game));
-  v.innerHTML=rs.length?rs.map(r=>{const g=gameBy(r.game)||{};const s=SEC[r.sec];
+  v.innerHTML=nextWatchHTML()+(rs.length?rs.map(r=>{const g=gameBy(r.game)||{};const s=SEC[r.sec];
    return `<div class="card" style="cursor:pointer" onclick="if(!event.target.closest('button'))openForm('${r.id}')"><div class="row"><div><b>${fmtD(r.game)} vs ${esc(g.o||'')}</b><div class="sub">${s?esc(mainCat(s)):''}</div></div><div class="big" style="font-size:16px">${hasPrice(r)?yen(total(r)):'—'}${r.est?'<div class="sub" style="font-weight:400;text-align:right">仮</div>':''}</div></div>
    <div style="margin-top:6px;font-size:14px">${esc(r.sec)}セクション ${esc(r.row)} ${esc(r.seats)}番</div>
    <div style="margin-top:4px">${stTag(recStatus(r))}<span class="tag">${r.people}人</span><span class="tag">${esc(r.ttype)}</span><span class="tag">${esc(r.ptype)}</span>${r.result?`<span class="tag ${r.result==='W'?'w':'p'}">${r.result==='W'?'勝ち':'負け'}</span>`:''}<span class="tag">📍${(LV[(recPositions(r)[0]||{}).lv]||'').replace(/（.*）/,'')}</span></div>
@@ -608,7 +619,7 @@ function renderRecs(){const v=document.getElementById('v-recs');const rs=recs.sl
    ${r.memo?`<div class="sub" style="margin-top:4px">${esc(r.memo)}</div>`:''}
    <div class="row" style="margin-top:8px;justify-content:flex-start;gap:6px"><button class="btn sm sec" onclick="openForm('${r.id}')">編集</button><button class="btn sm sec" onclick="locate('${r.sec}')">地図で見る</button></div></div>`}).join('')
    +`<div class="row" style="gap:6px"><button class="btn sec" onclick="exportJSON()">書き出し</button><button class="btn sec" onclick="importJSON()">読み込み</button></div>`
-   :'<div class="empty">まだ記録がありません</div>'}
+   :'<div class="empty">まだ記録がありません</div>')}
 function locate(n){go('map');const s=SEC[n];vb.w=90;vb.x=s.cx-45;vb.y=s.cy-45*aspect;draw();showSection(n)}
 function exportJSON(){const b=new Blob([JSON.stringify(recs,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storks-watch-log.json';a.click()}
 function importJSON(){const i=document.createElement('input');i.type='file';i.accept='application/json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(Array.isArray(d)){recs=d;save();refresh()}}catch(e){alert('読み込めませんでした')}};i.click()}
@@ -713,7 +724,7 @@ for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-eve
   el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
   el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='上の見出しが画面上部のぼかしにかからないよう、ホーム画面から開いたときは見出しを下げました';
+const APP_NOTE='試合と観戦記録の画面の上に「次の観戦まで あと○日」を出すようにしました（✖︎で閉じても、開き直すとまた出ます）';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
