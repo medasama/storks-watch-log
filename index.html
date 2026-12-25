@@ -637,6 +637,44 @@ function renderStats(){const v=document.getElementById('v-stats');
   <div class="card"><b>席種ごと</b><table><tr><th>席種</th><th class="n">回</th><th class="n">平均/枚</th></tr>
   ${Object.entries(byCat).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${o.n}</td><td class="n">${o.pp?yen(Math.round(o.sum/o.pp)):'—'}</td></tr>`).join('')}</table></div>`}
 
+/* ---------- クロエ用にまとめる（メモとクーポンの内容を除いたJSONファイル） ---------- */
+function chloeData(){
+  const num=v=>v===''||v==null||isNaN(v)?null:Number(v);
+  const avg=(a,b)=>b?Math.round(a/b):null;
+  const fin=d=>{const g=gameBy(d);return d<today||!!(g&&g.r)};
+  const resOf=r=>{const g=gameBy(r.game);return (g&&g.r)||r.result||null};
+  const WL={W:'勝ち',L:'負け'};
+  const ticket=r=>Number(r.price)||(Number(r.unit)||0)*(Number(r.people)||0);
+  const sum=(a,f)=>a.reduce((x,r)=>x+f(r),0),ppl=a=>sum(a,r=>+r.people||0);
+  const f=recs.filter(r=>fin(r.game)),fp=f.filter(hasPrice),days=[...new Set(f.map(r=>r.game))];
+  const won=x=>days.filter(d=>f.some(r=>r.game===d&&resOf(r)===x)).length,w=won('W'),l=won('L');
+  const cat=r=>{const s=SEC[r.sec];return s?mainCat(s):'不明'};
+  const all=recs.filter(hasPrice),hand=x=>new Set(recs.filter(r=>r.result===x).map(r=>r.game)).size;
+  return {
+    説明:{作成日時:new Date().toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'（日本時間）',
+      内容:'神戸ストークスのホームゲームの観戦記録。作成した時点の内容で、その後の変更は含まない。',
+      含まないもの:'メモ、クーポンの内容',
+      集計の決まり:'「集計」は終わった試合だけを数えた値で、こちらを正とする。勝敗は日程の結果を使い、なければ手入力の結果を使う。「アプリの集計タブの表示」は、これからの試合の記録も数え、勝敗は手入力の結果だけを使うため、違うことがある。',
+      金額:'円。支払い額＝チケット代＋利用料−クーポン。金額が未入力の記録は、平均に入れない。'},
+    集計:{観戦試合数:days.length,勝ち:w,負け:l,結果が不明:days.length-w-l,勝率:w+l?Math.round(w/(w+l)*1000)/1000:null,チケット枚数:ppl(f),
+      チケット代の合計:sum(fp,ticket),支払い額の合計:sum(fp,total),'1試合あたりの支払い額':avg(sum(fp,total),new Set(fp.map(r=>r.game)).size),'1枚あたりの支払い額':avg(sum(fp,total),ppl(fp)),
+      金額が未入力の記録:f.length-fp.length,金額が仮の記録:f.filter(r=>r.est).length},
+    アプリの集計タブの表示:{観戦試合数:new Set(recs.map(r=>r.game)).size,延べ人数:ppl(recs),支払い合計:sum(recs,total),'1枚あたり平均':avg(sum(all,total),ppl(all)),勝ち:hand('W'),負け:hand('L')},
+    観戦記録:recs.slice().sort((a,b)=>a.game.localeCompare(b.game)).map(r=>{const g=gameBy(r.game)||{},x=resOf(r),p=hasPrice(r);return {
+      試合日:r.game,対戦相手:g.o||null,状態:fin(r.game)?'観戦した':'購入済み',結果:WL[x]||null,スコア:g.s?{神戸:g.s[0],相手:g.s[1]}:null,
+      セクション:r.sec,席種:cat(r),列:r.row,番号:r.seats,人数:num(r.people),券種:r.ttype,価格の区分:r.ptype,
+      '1枚あたり':num(r.unit),チケット代:p?ticket(r):null,利用料:num(r.fee),クーポン値引き:num(r.coupon),支払い額:p?total(r):null,仮の金額:!!r.est,
+      '1枚ごとの内訳':r.items&&r.items.length?r.items.map(i=>({番号:i.s,券種:i.t,金額:num(i.u)})):null,購入日:r.bought||null,
+      足りない項目:[!r.row&&'列',!r.seats&&'番号',!p&&'金額',!r.bought&&'購入日',fin(r.game)&&!x&&'結果'].filter(Boolean)}}),
+    試合:GAMES.map(g=>{const t=gameType(g.d);return {試合日:g.d,開始:g.t,対戦相手:g.o,状態:ST[gameStatus(g.d)].l,席が未入力:noSeat(g.d),結果:WL[g.r]||null,スコア:g.s?{神戸:g.s[0],相手:g.s[1]}:null,
+      LIGHT先行:g.fc||null,一般販売:g.gen||null,価格の区分:t.t,価格の区分は確定:t.conf,区分の確認が必要:needType(g)}})}}
+/* iPhoneでは共有の画面を開く。ファイルの共有に対応していないブラウザでは保存する */
+async function shareChloe(btn){const say=t=>{btn.textContent=t};
+  const f=new File([JSON.stringify(chloeData(),null,1)],'storks-chloe-'+today+'.json',{type:'application/json'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f]});say('共有しました');return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('ファイルを保存しました')}
+
 /* ---------- 同期（Supabase・合言葉で暗号化） ---------- */
 const SB_URL='https://edfrjxjdzxutcjeayfac.supabase.co';  /* ←SupabaseのProject URLを入れると設定画面での入力が不要になる */
 const SB_KEY='sb_publishable_GVtanlT_gDwSEQSsZPC_NQ_nEK-60x2';  /* ←Publishable key（sb_publishable_…）か旧anon key */
@@ -656,12 +694,17 @@ const Sync=(()=>{
   /* 新形式のキー(sb_publishable_…)はapikeyヘッダーのみ。旧anonキー(JWT)の時だけAuthorizationも付ける */
   const H=()=>({apikey:key(),...(key().startsWith('eyJ')?{Authorization:'Bearer '+key()}:{}),'Content-Type':'application/json'});
   function merge(remote){
-    if(remote.agent&&(remote.agent.at||0)>((cfg.agent||{}).at||0)){cfg.agent=remote.agent;localStorage.setItem(CKEY,JSON.stringify(cfg))}
+    if(remote.agent&&remote.agent.admin)cfg.agent=remote.agent;
     const rt=remote.tomb||{};for(const k in rt)tomb[k]=Math.max(tomb[k]||0,rt[k]);
     const by={};for(const r of [...(remote.recs||[]),...recs]){const o=by[r.id];if(!o||(r.updatedAt||0)>(o.updatedAt||0))by[r.id]=r}
     recs=Object.values(by).filter(r=>!(tomb[r.id]&&tomb[r.id]>=(r.updatedAt||0)));
     const rm=remote.meta||{};for(const k in rm){if(!meta[k]||(rm[k].updatedAt||0)>(meta[k].updatedAt||0))meta[k]=rm[k]}
   }
+  /* やめた専用キー方式（v37）の片付け：専用キーを無効にし、Supabaseに置いた写しを消す。済んだら何もしない */
+  async function dropAgent(){if(!cfg.agent)return;
+    try{const x=await fetch(`${url()}/rest/v1/rpc/storks_agent_admin`,{method:'POST',headers:{...H(),'x-storks-admin':cfg.agent.admin||''},body:JSON.stringify({action:'stop',params:{}})});
+      if(x.ok)cfg.agentGone=Date.now();else if(x.status!==401&&x.status!==404)return;
+      delete cfg.agent;localStorage.setItem(CKEY,JSON.stringify(cfg))}catch(e){}}
   let timer=null,busy=false,again=false;
   async function run(){
     if(!on())return dot('');if(busy){again=true;return}busy=true;dot('busy');
@@ -670,10 +713,10 @@ const Sync=(()=>{
       if(!g.ok)throw new Error('読み込み '+g.status);const rows=await g.json();
       if(rows[0]&&rows[0].data){let remote;try{remote=await dec(rows[0].data)}catch(e){throw new Error('合言葉が違うか、データを復号できません')}merge(remote)}
       try{localStorage.setItem(KEY,JSON.stringify(recs));localStorage.setItem(MKEY,JSON.stringify(meta))}catch(e){}saveTomb();
-      const data=await enc({recs,meta,tomb,...(cfg.agent?{agent:cfg.agent}:{})});
+      const data=await enc({recs,meta,tomb});
       const p=await fetch(`${url()}/rest/v1/storks_watch_log`,{method:'POST',headers:{...H(),Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})});
       if(!p.ok)throw new Error('保存 '+p.status);
-      cfg.last=Date.now();localStorage.setItem(CKEY,JSON.stringify(cfg));cfg.err='';dot('ok');refresh();await Agent.mirror();
+      cfg.last=Date.now();localStorage.setItem(CKEY,JSON.stringify(cfg));cfg.err='';dot('ok');refresh();await dropAgent();
     }catch(e){cfg.err=String(e.message||e);dot('err')}
     busy=false;if(again){again=false;run()}
   }
@@ -690,90 +733,21 @@ const Sync=(()=>{
     <button class="btn" id="s-save">保存して同期</button>
     <button class="btn sec" id="s-off">同期をやめる（この端末の記録は残す）</button>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-    <button class="btn sec" id="s-agent">クロエの接続</button>
+    <button class="btn sec" id="s-chloe">クロエ用にまとめる</button>
+    <div class="sub">観戦記録と試合の状態を、1つのファイルにします。メモとクーポンの内容は入りません。</div>
+    ${cfg.agentGone?`<div class="sub" style="margin-top:6px">✓ 以前の専用キーと写しは片付けました（${new Date(cfg.agentGone).toLocaleString('ja-JP')}）</div>`:''}
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <button class="btn sec" id="s-clear" style="color:var(--red)">この端末の記録をすべて消す</button>
     <div class="sub">同期中に消すと、ほかの端末からも消えます。</div>`;
     const $=i=>document.getElementById(i);
     $('s-pass').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('s-save').click()}};
     $('s-save').onclick=()=>{$('s-save').disabled=true;$('s-save').textContent='同期しています…';document.activeElement&&document.activeElement.blur();if(!SB_URL){cfg.url=$('s-url').value.trim();cfg.key=$('s-key').value.trim()}cfg.pass=$('s-pass').value;cfg.err='';localStorage.setItem(CKEY,JSON.stringify(cfg));run().then(()=>{justRan=true;openSettings()})};
-    $('s-agent').onclick=()=>Agent.open();
+    $('s-chloe').onclick=e=>shareChloe(e.target);
     $('s-off').onclick=()=>{cfg.pass='';localStorage.setItem(CKEY,JSON.stringify(cfg));dot('');openSettings()};
     $('s-clear').onclick=()=>{if(!confirm('記録をすべて消しますか？（元に戻せません）'))return;const now=Date.now();recs.forEach(r=>tomb[r.id]=now);recs=[];saveTomb();save();refresh();openSettings()};
     dlg.classList.add('top');if(!dlg.open)dlg.showModal()}
   dlg.addEventListener('close',()=>dlg.classList.remove('top'));
-  const agent=v=>{if(v!==undefined){cfg.agent=v;localStorage.setItem(CKEY,JSON.stringify(cfg))}return cfg.agent||null};
-  const rpc=async(fn,body,headers)=>{const x=await fetch(`${url()}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...H(),...headers},body:JSON.stringify(body)});
-    let j=null;try{j=await x.json()}catch(e){}
-    if(!x.ok||!j||!j.ok){const e=new Error(j&&j.error&&j.error.message||(x.status===404?'準備用のSQLがまだ実行されていません':'通信エラー '+x.status));e.status=x.status;throw e}return j};
-  return {run,schedule,openSettings,on,agent,rpc}
-})();
-
-/* ---------- クロエの接続（専用キー・閲覧用の写し） ----------
-   合言葉の同期とは別に、メモを除いた写しをSupabaseに送る。写しから読み戻すことはしない。
-   管理用キーは最初の端末で作り、暗号化した同期データに入れて他の端末へ配る。 */
-const Agent=(()=>{
-  let err='';
-  const FIELDS=['id','game','sec','row','seats','people','ttype','ptype','unit','est','price','coupon','fee','bought','result','items','updatedAt'];
-  const rand=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-  const call=(action,params={})=>Sync.rpc('storks_agent_admin',{action,params},{'x-storks-admin':Sync.agent().admin});
-  const active=()=>{const a=Sync.agent();return !!(a&&a.admin&&a.on)};
-  function payload(){
-    return {recs:recs.map(r=>{const o={};FIELDS.forEach(k=>{if(r[k]!==undefined)o[k]=r[k]});const s=SEC[r.sec];o.cat=s?mainCat(s):'不明';return o}),tomb,
-      games:GAMES.map(g=>{const m=meta[g.d]||{};return {...g,est:estType(g.d),ptype:m.ptype||null,plan:!!m.plan,bought:!!m.bought}})}}
-  /* 写しの失敗は、合言葉の同期の成否に影響させない */
-  async function mirror(){if(!active())return;try{await call('sync',payload());err=''}catch(e){err=String(e.message||e)}}
-  const when=t=>t?new Date(t).toLocaleString('ja-JP'):'—';
-  const copy=async(t,btn)=>{try{await navigator.clipboard.writeText(t);btn.textContent='コピーしました'}catch(e){btn.textContent='コピーできませんでした。長押しで選んでください'}};
-  const CODE={invalid_key:'正しくないキー',revoked_key:'取り消したキー',expired_key:'期限切れのキー',rate_limited:'回数の上限',forbidden:'権限なし',not_found:'記録なし',invalid_input:'入力の誤り',unknown_action:'使えない操作',invalid_admin_key:'管理用キーが違う'};
-  const ACT={issue:'キーの発行',revoke:'キーの取り消し',ping:'接続の確認',list:'一覧',get:'記録の取得',games:'試合の一覧',summary:'集計',create:'追加',update:'編集',delete:'削除',admin:'アプリからの操作',sync:'写しの同期'};
-  function backup(){const b=new Blob([JSON.stringify({recs,meta,tomb},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='storks-backup-'+today+'.json';a.click()}
-  async function open(shown){
-    const body=document.getElementById('dlgBody');const head=`<div class="row"><h3 style="margin:0">クロエの接続</h3><button class="btn sm sec" onclick="dlg.close()">×</button></div>`;
-    const back='<button class="btn sec" id="a-back" style="margin-bottom:14px">‹ 同期・設定に戻る</button>';
-    const done=()=>{document.getElementById('a-back').onclick=()=>Sync.openSettings()};
-    if(!Sync.on()){body.innerHTML=head+'<p class="sub">先に、合言葉で同期を設定してください。</p>'+back;return done()}
-    let st=null,msg='';
-    if(Sync.agent()&&Sync.agent().admin){body.innerHTML=head+'<p class="sub">確認しています…</p>';try{st=await call('status')}catch(e){msg=String(e.message||e)}}
-    if(!st){
-      body.innerHTML=head+`<p class="sub">クロエが専用キーで記録を閲覧できるようにします。席・金額・購入日などの写しを、Supabaseに読める状態で置きます。メモとクーポンの内容は送りません。</p>
-      ${msg?`<div class="card" style="background:#fff7ec;border-color:#f6d3a3"><div class="sub">${esc(msg)}</div></div>`:''}
-      <button class="btn sec" id="a-backup">1. バックアップを保存</button>
-      <button class="btn sec" id="a-sql">2. 準備用のSQLをコピー</button>
-      <div class="sub">SupabaseのSQL Editorに貼って、内容を確かめてから実行します。</div>
-      <button class="btn" id="a-check">3. 実行したので接続を確認</button>${back}`;
-      const $=i=>document.getElementById(i);done();$('a-backup').onclick=backup;
-      /* iPhoneのSafariは、押した直後でないとコピーできない。先に読み込んでおく */
-      const b=$('a-sql'),admin=(Sync.agent()||{}).admin||'storks_admin_'+rand();b.disabled=true;
-      Promise.all([fetch('./supabase-agent.sql',{cache:'no-store'}).then(t=>{if(!t.ok)throw 0;return t.text()}),sha(admin)]).then(([t,h])=>{
-        const sql=t.replaceAll('__ADMIN_HASH__',h);b.disabled=false;
-        b.onclick=async()=>{await copy(sql,b);if(!(Sync.agent()||{}).admin){Sync.agent({admin,on:false,at:Date.now()});Sync.run()}
-          if(!$('a-sqltext')){const x=document.createElement('textarea');x.id='a-sqltext';x.readOnly=true;x.value=sql;x.rows=6;x.style.cssText='width:100%;font-size:12px;margin-top:6px';b.after(x)}}
-      }).catch(()=>{b.textContent='SQLを読み込めませんでした（通信を確認）'});
-      $('a-check').onclick=()=>{if(!Sync.agent())return alert('先に準備用のSQLをコピーしてください');open()};return}
-    const k=st.keys.find(x=>!x.revoked_at),on=active(),left=k&&k.expires_at?Math.ceil((new Date(k.expires_at)-Date.now())/864e5):null;
-    body.innerHTML=head+`
-      ${shown?`<div class="card" style="background:#fff7ec;border-color:#f6d3a3;margin:10px 0 0"><b>専用キー（表示は今回だけ）</b><div class="sub">クロエの安全な入力欄に直接貼ってください。チャットには書かないでください。</div><input readonly id="a-key" value="${esc(shown)}"><button class="btn" id="a-copy">コピー</button></div>`:''}
-      ${err&&on?`<div class="card" style="background:#fde8e8;border-color:#f3b5b5;margin:10px 0 0"><b>⚠ 写しを同期できませんでした</b><div class="sub">${esc(err)}</div></div>`:''}
-      <div class="card" style="margin:10px 0 0"><b>写し</b><div class="sub">${on?`${st.records}件 ・ 最終同期 ${when(st.synced_at)}`:'まだ送っていません'}</div></div>
-      <div class="card" style="margin:10px 0 0"><b>専用キー</b><div class="sub">${k?`有効（${esc(k.id)}）・閲覧だけ<br>発行 ${when(k.created_at)}<br>最終使用 ${k.last_used_at?when(k.last_used_at):'まだ使われていません'}<br>期限 ${k.expires_at?when(k.expires_at):'なし'}`:'有効なキーはありません'}</div>
-      ${left!=null&&left<=14?`<div class="sub" style="color:var(--red);font-weight:700">${left<=0?'期限が切れています。作り直してください':`あと${left}日で期限が切れます`}</div>`:''}</div>
-      <label>新しいキーの期限</label><select id="a-days"><option value="0">なし</option><option value="90">90日</option><option value="365">1年</option></select>
-      <button class="btn" id="a-issue">${k?'キーを作り直す（今のキーは使えなくなる）':'写しを送って、キーを発行'}</button>
-      ${k?'<button class="btn sec" id="a-revoke" style="color:var(--red)">キーを取り消す</button>':''}
-      ${on?'<button class="btn sec" id="a-stop" style="color:var(--red)">接続をやめて、写しを消す</button>':''}
-      <details style="margin-top:12px"><summary class="sub">最近の履歴</summary>${st.log.map(l=>`<div class="sub">${when(l.at)} ${esc(ACT[l.action]||l.action)} ${l.ok?'成功':'失敗：'+esc(CODE[l.code]||l.code)}</div>`).join('')||'<div class="sub">まだありません</div>'}</details>${back}`;
-    const $=i=>document.getElementById(i);done();
-    const act=(id,q,f)=>{const b=$(id);if(b)b.onclick=async()=>{if(q&&!confirm(q))return;b.disabled=true;try{await open(await f())}catch(e){b.disabled=false;alert('できませんでした：'+(e.message||e))}}};
-    if(shown)$('a-copy').onclick=e=>copy(shown,e.target);
-    act('a-issue',k?'今のキーは使えなくなります。作り直しますか？':'',async()=>{
-      const days=$('a-days').value;await call('sync',payload());err='';
-      const key='storks_agent_'+rand();await call('issue',{key_hash:await sha(key),days});
-      if(!active()){Sync.agent({...Sync.agent(),on:true,at:Date.now()});Sync.schedule()}return key});
-    act('a-revoke','キーを取り消しますか？',async()=>{await call('revoke')});
-    act('a-stop','キーを取り消して、写しを消しますか？（アプリの記録は残ります）',async()=>{await call('stop');Sync.agent({...Sync.agent(),on:false,at:Date.now()});Sync.schedule()});
-  }
-  return {mirror,open}
+  return {run,schedule,openSettings,on}
 })();
 document.getElementById('syncTop').onclick=()=>Sync.openSettings();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.run()});
@@ -799,7 +773,7 @@ for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-eve
   el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
   el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='⚙の同期・設定に「クロエの接続」を追加しました（専用キーでの閲覧）';
+const APP_NOTE='⚙の同期・設定に「クロエ用にまとめる」を追加しました。「クロエの接続」はなくしました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
