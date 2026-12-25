@@ -667,6 +667,34 @@ function chloeData(){
       足りない項目:[!r.row&&'列',!r.seats&&'番号',!p&&'金額',!r.bought&&'購入日',fin(r.game)&&!x&&'結果'].filter(Boolean)}}),
     試合:GAMES.map(g=>{const t=gameType(g.d);return {試合日:g.d,開始:g.t,対戦相手:g.o,状態:ST[gameStatus(g.d)].l,席が未入力:noSeat(g.d),結果:WL[g.r]||null,スコア:g.s?{神戸:g.s[0],相手:g.s[1]}:null,
       LIGHT先行:g.fc||null,一般販売:g.gen||null,価格の区分:t.t,価格の区分は確定:t.conf,区分の確認が必要:needType(g)}})}}
+/* 同じ内容を、チャットにそのまま貼れる文章にする */
+function chloeText(){
+  const d=chloeData(),k=d.集計,t=d.アプリの集計タブの表示,day=x=>x.slice(0,4)+'/'+fmtD(x);
+  const score=g=>(g.結果?(g.結果==='勝ち'?'○':'●'):'')+(g.スコア?`${g.スコア.神戸}-${g.スコア.相手}`:'');
+  const rec=r=>{const L=[`■${day(r.試合日)} ${r.対戦相手||'？'}戦 ${score(r)||(r.結果||r.状態)}`,
+      `席：${r.席種}／${r.セクション}セクション ${r.列||'列は未入力'} ${r.番号?r.番号+'番':'番号は未入力'}／${r.人数||0}人／${r.券種||'券種は未入力'}／${shortT(r.価格の区分||'不明')}`,
+      r.支払い額==null?'金額：未入力':`支払い：${yen(r.支払い額)}（チケット代 ${yen(r.チケット代)}＋利用料 ${yen(r.利用料||0)}${r.クーポン値引き?'−クーポン '+yen(r.クーポン値引き):''}）${r.仮の金額?'※仮の金額':''}`];
+    if(r['1枚ごとの内訳'])L.push('内訳：'+r['1枚ごとの内訳'].map((i,n)=>`${i.番号?i.番号+'番':(n+1)+'枚目'} ${i.券種} ${yen(i.金額)}`).join('、'));
+    if(r.クーポンの内容)L.push('クーポンの内容：'+r.クーポンの内容);
+    if(r.購入日)L.push('購入日：'+r.購入日.replace(/-/g,'/'));
+    if(r.メモ)L.push('メモ：'+r.メモ);
+    if(r.足りない項目.length)L.push('未入力：'+r.足りない項目.join('、'));
+    return L.join('\n')};
+  const past=d.観戦記録.filter(r=>r.状態==='観戦した'),next=d.観戦記録.filter(r=>r.状態!=='観戦した');
+  const miss=d.試合.filter(g=>g.試合日<today&&g.状態===ST.miss.l),coming=d.試合.filter(g=>g.試合日>=today);
+  return [`【神戸ストークス 観戦記録】${d.説明.作成日時}に作成`,
+    `【集計】終わった試合だけ\n観戦 ${k.観戦試合数}試合 ${k.勝ち}勝${k.負け}敗${k.結果が不明?`（結果が不明 ${k.結果が不明}試合）`:''}${k.勝率!=null?` 勝率 ${(k.勝率*100).toFixed(1)}%`:''}\nチケット ${k.チケット枚数}枚／チケット代の合計 ${yen(k.チケット代の合計)}／支払い額の合計 ${yen(k.支払い額の合計)}\n支払い額の平均 1試合 ${yen(k['1試合あたりの支払い額'])}、1枚 ${yen(k['1枚あたりの支払い額'])}${k.金額が未入力の記録?`\n金額が未入力の記録 ${k.金額が未入力の記録}件（平均に入れない）`:''}${k.金額が仮の記録?`\n金額が仮の記録 ${k.金額が仮の記録}件`:''}\n※アプリの集計タブの表示は、観戦 ${t.観戦試合数}試合 ${t.勝ち}勝${t.負け}敗、支払い合計 ${yen(t.支払い合計)}。これからの試合の記録も数え、勝敗は手入力だけを使うため、違うことがある`,
+    `【観戦した試合】${past.length}件`,...past.map(rec),
+    ...(next.length?[`【購入済み・これからの試合】${next.length}件`,...next.map(rec)]:[]),
+    ...(miss.length?['【観戦していない試合】\n'+miss.map(g=>`${day(g.試合日)} ${g.対戦相手} ${score(g)}`.trim()).join('\n')]:[]),
+    ...(coming.length?['【これからの日程】\n'+coming.map(g=>`${day(g.試合日)} ${g.開始} ${g.対戦相手}／${g.状態}${g.席が未入力?'（席は未入力）':''}／${shortT(g.価格の区分)}${g.価格の区分は確定?'':'（推定）'}${g.LIGHT先行&&g.LIGHT先行>=today?`／LIGHT先行 ${fmtD(g.LIGHT先行)}`:''}${g.一般販売&&g.一般販売>=today?`／一般 ${fmtD(g.一般販売)}`:''}${g.区分の確認が必要?'／区分の確認が必要':''}`).join('\n')]:[])
+  ].join('\n\n')}
+async function copyChloe(btn){const x=chloeText();
+  try{await navigator.clipboard.writeText(x);btn.textContent='✓ コピーしました';return}catch(e){}
+  /* コピーが許可されないときは、手で写せるように文章を出す */
+  let a=document.getElementById('s-ctext');if(!a){a=document.createElement('textarea');a.id='s-ctext';a.readOnly=true;a.rows=8;a.style.cssText='width:100%;font-size:16px;margin-top:6px';btn.after(a)}
+  a.value=x;a.focus();a.setSelectionRange(0,x.length);let ok=false;try{ok=document.execCommand('copy')}catch(e){}
+  btn.textContent=ok?'✓ コピーしました':'下の文章を選んでコピーしてください'}
 /* iPhoneでは共有の画面を開く。ファイルの共有に対応していないブラウザでは保存する */
 async function shareChloe(btn){const say=t=>{btn.textContent=t};
   const f=new File([JSON.stringify(chloeData(),null,1)],'storks-chloe-'+today+'.json',{type:'application/json'});
@@ -732,8 +760,10 @@ const Sync=(()=>{
     <button class="btn" id="s-save">保存して同期</button>
     <button class="btn sec" id="s-off">同期をやめる（この端末の記録は残す）</button>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-    <button class="btn sec" id="s-chloe">クロエ用にまとめる</button>
-    <div class="sub">観戦記録と試合の状態を、1つのファイルにします。メモとクーポンの内容も入ります。</div>
+    <button class="btn sec" id="s-ccopy">クロエ用にコピー</button>
+    <div class="sub">チャットに貼れる文章でコピーします。</div>
+    <button class="btn sec" id="s-chloe">クロエ用にまとめる（JSONファイル）</button>
+    <div class="sub">どちらにも、観戦記録・集計・試合の状態が入ります。メモとクーポンの内容も入ります。</div>
     ${cfg.agentGone?`<div class="sub" style="margin-top:6px">✓ 以前の専用キーと写しは片付けました（${new Date(cfg.agentGone).toLocaleString('ja-JP')}）</div>`:''}
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <button class="btn sec" id="s-clear" style="color:var(--red)">この端末の記録をすべて消す</button>
@@ -741,6 +771,7 @@ const Sync=(()=>{
     const $=i=>document.getElementById(i);
     $('s-pass').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('s-save').click()}};
     $('s-save').onclick=()=>{$('s-save').disabled=true;$('s-save').textContent='同期しています…';document.activeElement&&document.activeElement.blur();if(!SB_URL){cfg.url=$('s-url').value.trim();cfg.key=$('s-key').value.trim()}cfg.pass=$('s-pass').value;cfg.err='';localStorage.setItem(CKEY,JSON.stringify(cfg));run().then(()=>{justRan=true;openSettings()})};
+    $('s-ccopy').onclick=e=>copyChloe(e.target);
     $('s-chloe').onclick=e=>shareChloe(e.target);
     $('s-off').onclick=()=>{cfg.pass='';localStorage.setItem(CKEY,JSON.stringify(cfg));dot('');openSettings()};
     $('s-clear').onclick=()=>{if(!confirm('記録をすべて消しますか？（元に戻せません）'))return;const now=Date.now();recs.forEach(r=>tomb[r.id]=now);recs=[];saveTomb();save();refresh();openSettings()};
@@ -772,7 +803,7 @@ for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-eve
   el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
   el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='「クロエ用にまとめる」のファイルに、メモとクーポンの内容も入るようにしました';
+const APP_NOTE='⚙の同期・設定に「クロエ用にコピー」を追加しました。押すと、チャットに貼れる文章で記録をコピーします';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
