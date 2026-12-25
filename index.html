@@ -637,7 +637,7 @@ function renderStats(){const v=document.getElementById('v-stats');
   <div class="card"><b>席種ごと</b><table><tr><th>席種</th><th class="n">回</th><th class="n">平均/枚</th></tr>
   ${Object.entries(byCat).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${o.n}</td><td class="n">${o.pp?yen(Math.round(o.sum/o.pp)):'—'}</td></tr>`).join('')}</table></div>`}
 
-/* ---------- クロエ用にまとめる（メモとクーポンの内容を除いたJSONファイル） ---------- */
+/* ---------- クロエ用にまとめる（JSONファイル） ---------- */
 function chloeData(){
   const num=v=>v===''||v==null||isNaN(v)?null:Number(v);
   const avg=(a,b)=>b?Math.round(a/b):null;
@@ -652,8 +652,7 @@ function chloeData(){
   const all=recs.filter(hasPrice),hand=x=>new Set(recs.filter(r=>r.result===x).map(r=>r.game)).size;
   return {
     説明:{作成日時:new Date().toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'（日本時間）',
-      内容:'神戸ストークスのホームゲームの観戦記録。作成した時点の内容で、その後の変更は含まない。',
-      含まないもの:'メモ、クーポンの内容',
+      内容:'神戸ストークスのホームゲームの観戦記録。メモとクーポンの内容も含む。作成した時点の内容で、その後の変更は含まない。',
       集計の決まり:'「集計」は終わった試合だけを数えた値で、こちらを正とする。勝敗は日程の結果を使い、なければ手入力の結果を使う。「アプリの集計タブの表示」は、これからの試合の記録も数え、勝敗は手入力の結果だけを使うため、違うことがある。',
       金額:'円。支払い額＝チケット代＋利用料−クーポン。金額が未入力の記録は、平均に入れない。'},
     集計:{観戦試合数:days.length,勝ち:w,負け:l,結果が不明:days.length-w-l,勝率:w+l?Math.round(w/(w+l)*1000)/1000:null,チケット枚数:ppl(f),
@@ -663,8 +662,8 @@ function chloeData(){
     観戦記録:recs.slice().sort((a,b)=>a.game.localeCompare(b.game)).map(r=>{const g=gameBy(r.game)||{},x=resOf(r),p=hasPrice(r);return {
       試合日:r.game,対戦相手:g.o||null,状態:fin(r.game)?'観戦した':'購入済み',結果:WL[x]||null,スコア:g.s?{神戸:g.s[0],相手:g.s[1]}:null,
       セクション:r.sec,席種:cat(r),列:r.row,番号:r.seats,人数:num(r.people),券種:r.ttype,価格の区分:r.ptype,
-      '1枚あたり':num(r.unit),チケット代:p?ticket(r):null,利用料:num(r.fee),クーポン値引き:num(r.coupon),支払い額:p?total(r):null,仮の金額:!!r.est,
-      '1枚ごとの内訳':r.items&&r.items.length?r.items.map(i=>({番号:i.s,券種:i.t,金額:num(i.u)})):null,購入日:r.bought||null,
+      '1枚あたり':num(r.unit),チケット代:p?ticket(r):null,利用料:num(r.fee),クーポン値引き:num(r.coupon),クーポンの内容:r.cnote||null,支払い額:p?total(r):null,仮の金額:!!r.est,
+      '1枚ごとの内訳':r.items&&r.items.length?r.items.map(i=>({番号:i.s,券種:i.t,金額:num(i.u)})):null,購入日:r.bought||null,メモ:r.memo||null,
       足りない項目:[!r.row&&'列',!r.seats&&'番号',!p&&'金額',!r.bought&&'購入日',fin(r.game)&&!x&&'結果'].filter(Boolean)}}),
     試合:GAMES.map(g=>{const t=gameType(g.d);return {試合日:g.d,開始:g.t,対戦相手:g.o,状態:ST[gameStatus(g.d)].l,席が未入力:noSeat(g.d),結果:WL[g.r]||null,スコア:g.s?{神戸:g.s[0],相手:g.s[1]}:null,
       LIGHT先行:g.fc||null,一般販売:g.gen||null,価格の区分:t.t,価格の区分は確定:t.conf,区分の確認が必要:needType(g)}})}}
@@ -734,7 +733,7 @@ const Sync=(()=>{
     <button class="btn sec" id="s-off">同期をやめる（この端末の記録は残す）</button>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <button class="btn sec" id="s-chloe">クロエ用にまとめる</button>
-    <div class="sub">観戦記録と試合の状態を、1つのファイルにします。メモとクーポンの内容は入りません。</div>
+    <div class="sub">観戦記録と試合の状態を、1つのファイルにします。メモとクーポンの内容も入ります。</div>
     ${cfg.agentGone?`<div class="sub" style="margin-top:6px">✓ 以前の専用キーと写しは片付けました（${new Date(cfg.agentGone).toLocaleString('ja-JP')}）</div>`:''}
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <button class="btn sec" id="s-clear" style="color:var(--red)">この端末の記録をすべて消す</button>
@@ -773,7 +772,7 @@ for(const [lab,y] of [['南',7],['北',ARENA.h-7]]){const g=el('g',{'pointer-eve
   el('rect',{x:ARENA.w/2-13,y:y-6.5,width:26,height:13,rx:6.5,fill:'#0b2a1a',opacity:.9},g);
   el('text',{x:ARENA.w/2,y:y+.3,'text-anchor':'middle','dominant-baseline':'central','font-size':8.5,'font-weight':800,fill:'#fff'},g).textContent=lab}
 /* 更新内容のお知らせ：APP_NOTEを変えて公開すると、次に開いたとき一度だけ表示 */
-const APP_NOTE='⚙の同期・設定に「クロエ用にまとめる」を追加しました。「クロエの接続」はなくしました';
+const APP_NOTE='「クロエ用にまとめる」のファイルに、メモとクーポンの内容も入るようにしました';
 (()=>{const K='storks-watch-note';let last=null;try{last=localStorage.getItem(K);localStorage.setItem(K,APP_NOTE)}catch(e){}
   if(last===null||last===APP_NOTE)return;
   const d=document.createElement('div');d.innerHTML='<b>更新しました</b><br>'+esc(APP_NOTE)+'<div style="opacity:.7;font-size:12px;margin-top:4px">タップで閉じる</div>';
